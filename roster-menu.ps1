@@ -24,7 +24,7 @@ function Read-RosterFooterUid($Frame){
     $votes=@{};$engines=@($script:MarkerOcr);if($script:MarkerEnglishOcr){$engines=@($script:MarkerEnglishOcr,$script:MarkerOcr)}
     for($e=0;$e-lt$engines.Count;$e++){foreach($mode in @(0,1,2)){
         $lines=Read-RosterMappedRegion $Frame $rect ('uid-'+$e+'-'+$mode) $mode $engines[$e]
-        try{$uid=Get-RosterAccountUid $lines -Footer;if(-not$votes.ContainsKey($uid)){$votes[$uid]=0};$votes[$uid]++}catch{}
+        try{$uid=Get-RosterFooterUidValue $lines;if(-not$votes.ContainsKey($uid)){$votes[$uid]=0};$votes[$uid]++}catch{}
     }}
     $ranked=@($votes.Keys|Sort-Object @{Expression={$votes[$_]};Descending=$true})
     if($ranked.Count-gt 0-and$votes[$ranked[0]]-ge 2-and($ranked.Count-eq 1-or$votes[$ranked[0]]-gt$votes[$ranked[1]])){return $ranked[0]}

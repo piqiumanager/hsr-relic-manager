@@ -1,4 +1,9 @@
 ﻿# Read-only game navigation, shared by account scanning and the pre-run account check.
+function Test-RosterRailPosition($Left,$Right){
+    $a=@($Left);$b=@($Right);if($a.Count-ne$b.Count){return $false}
+    for($i=0;$i-lt$a.Count;$i++){if([Math]::Abs($a[$i]-$b[$i])-gt 4){return $false}}
+    return $true
+}
 function Read-RosterRegion($Bitmap,$Rect,[string]$Name){
     $b=[RelicNative]::Crop($Bitmap,$Rect.x,$Rect.y,$Rect.width,$Rect.height)
     try{if($Name-eq'summary'){$g=[Drawing.Graphics]::FromImage($b);try{$g.FillRectangle([Drawing.Brushes]::Black,4,8,32,85)}finally{$g.Dispose()}};$file=Join-Path $JobDirectory ('roster-'+$Name+'.png');$b.Save($file,[Drawing.Imaging.ImageFormat]::Png);return ,(Read-MarkerOcr $file)}finally{$b.Dispose()}

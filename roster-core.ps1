@@ -40,6 +40,16 @@ function Get-RosterPath($Lines){
     $text=Normalize-RosterText (($Lines|ForEach-Object{$_.text})-join'');$found=@($paths|Where-Object{$text-match$_})
     if($found.Count-ne 1){throw '角色命途未能唯一识别。'};return $found[0]
 }
+function Get-RosterFooterUidValue($Lines){
+    $values=@();foreach($line in $Lines){
+        # Only mapped text from the fixed in-game footer is eligible; never parse arbitrary screen numbers.
+        $validPosition=$true;foreach($key in @('x','y','width','height')){try{if($null-eq$line.$key-or[double]::IsNaN([double]$line.$key)-or[double]::IsInfinity([double]$line.$key)){$validPosition=$false}}catch{$validPosition=$false}};if(-not$validPosition){continue}
+        if($null-eq$line.x-or$null-eq$line.y-or$null-eq$line.width-or$null-eq$line.height-or$line.x-lt 20-or$line.x-gt 300-or$line.y-lt 1028-or$line.y-gt 1071-or$line.width-lt 55-or$line.width-gt 365-or$line.height-lt 7-or$line.height-gt 40){continue}
+        $text=([string]$line.text)-replace'\s','';$numeric=[regex]::Matches($text,'(?<![0-9])([0-9]{9,10})[^\p{L}\p{N}]*$')
+        foreach($match in $numeric){$values+=,$match.Groups[1].Value}
+    }
+    $unique=@($values|Select-Object -Unique);if($unique.Count-ne 1){throw '左下角 UID 数字未完整识别，账号名单尚未应用。'};return $unique[0]
+}
 function ConvertFrom-RosterSummary($Lines,$Data,[bool]$TrailblazerConfirmed=$false){
     $nameLines=@($Lines|Where-Object{$_.y-lt 55});$name=Normalize-RosterText (($nameLines|ForEach-Object{$_.text})-join'')
     $path=Get-RosterPath @($Lines|Where-Object{$_.y-ge 55-and$_.y-lt 105})

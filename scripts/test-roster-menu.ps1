@@ -18,13 +18,18 @@ Bad {Get-RosterAccountUid @(@{text='900000001'}) -Footer} '唯一' 'Bare numbers
 Bad {Get-RosterAccountUid @(@{text='UID:90000000B'}) -Footer} '唯一' 'Account digit errors are not guessed'
 . (Join-Path $root 'roster-menu.ps1')
 $script:MarkerOcr='zh';$script:MarkerEnglishOcr=$null
-function Read-RosterMappedRegion($b,$r,$n,$mode,$engine){return ,@(@{text=$script:uidVotes[[string]$engine+'-'+$mode]})}
+function Read-RosterMappedRegion($b,$r,$n,$mode,$engine){return ,@(@{text=$script:uidVotes[[string]$engine+'-'+$mode];x=38;y=1043;width=140;height=17})}
 $script:uidVotes=@{'zh-0'='UID:900000001';'zh-1'='U旧:900000001';'zh-2'='unreadable'}
 Assert ((Read-RosterFooterUid $null)-ceq'900000001') 'Agreeing footer methods work without an English OCR language installed'
 $script:uidVotes=@{'zh-0'='UID:900000001';'zh-1'='unreadable';'zh-2'='unreadable'}
 Bad {Read-RosterFooterUid $null} 'UID' 'One isolated UID OCR result is insufficient'
 $script:MarkerEnglishOcr='en';$script:uidVotes=@{'en-0'='UID:900000001';'en-1'='UID:900000002';'en-2'='unreadable';'zh-0'='UID:900000001';'zh-1'='UID:900000002';'zh-2'='unreadable'}
 Bad {Read-RosterFooterUid $null} 'UID' 'Conflicting tied account votes are rejected'
+foreach($prefix in @('UID:','U|D:','U旧．','就','U《D二','出D：','')){Assert ((Get-RosterFooterUidValue @(@{text=($prefix+'900000001');x=38;y=1043;width=140;height=17}))-ceq'900000001') 'Footer identity depends on complete digits rather than the OCR label'}
+foreach($text in @('UID:90000000','UID:90000000111','UID:90000000B','UID:900000001B')){Bad {Get-RosterFooterUidValue @(@{text=$text;x=38;y=1043;width=140;height=17})} 'UID' 'Truncated, extra or corrupt account digits rejected'}
+Bad {Get-RosterFooterUidValue @(@{text='UID:900000001';x=1300;y=30;width=140;height=17})} 'UID' 'Header and arbitrary screen numbers are outside the accepted UID region'
+Bad {Get-RosterFooterUidValue @(@{text='UID:900000001';x=[double]::NaN;y=1043;width=140;height=17})} 'UID' 'Invalid UID geometry rejected'
+Bad {Get-RosterFooterUidValue @(@{text='900000001';x=38;y=1043;width=140;height=17},@{text='900000002';x=38;y=1043;width=140;height=17})} 'UID' 'Conflicting footer values rejected'
 function Check-Stop {if($script:cancelAt-gt 0-and[RelicNative]::Captures-ge$script:cancelAt){throw(New-Object OperationCanceledException('Model stop'))}}
 function Start-Sleep {}
 function Read-RosterMenuFrame($b){$i=[Math]::Min($script:sequence.Count-1,[RelicNative]::Captures-1);return $script:sequence[$i]}

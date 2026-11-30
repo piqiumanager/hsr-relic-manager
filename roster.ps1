@@ -10,7 +10,20 @@ function Add-RosterCharacter($Item){
     if($Item.rarity-eq 5){$characters.Add($Item);$state.ownedFiveStar=$characters.Count}
     Save-RosterState 'running' ('已读取 '+$state.scanned+' 位角色，已有五星 '+$state.ownedFiveStar+' 位。')
 }
+function Move-RosterRailToStart {
+    Save-RosterState 'running' '正在回到角色列表开头…'
+    $slots=Get-RosterSlots;$first=Select-RosterAvatar $slots[0];$stable=0
+    for($attempt=0;$attempt-lt 80;$attempt++){
+        Check-Stop;[RelicNative]::DragRosterBar($window,$false);Start-Sleep -Milliseconds 350
+        $nextSlots=Get-RosterSlots;$next=Select-RosterAvatar $nextSlots[0]
+        if($next.id-ceq$first.id-and(Test-RosterRailPosition $slots $nextSlots)){$stable++}else{$stable=0}
+        if($stable-ge 2){return}
+        $slots=$nextSlots;$first=$next
+    }
+    throw '未能回到角色列表开头，读取未完成。'
+}
 function Invoke-RosterTraversal {
+    Move-RosterRailToStart
     $previous=$null;$lastSelected=''
     for($page=0;$page-lt 40;$page++){
         Check-Stop;$state.pages=$page+1;$slots=Get-RosterSlots;$pageIds=@()
@@ -23,7 +36,7 @@ function Invoke-RosterTraversal {
         for($retry=0;$retry-lt 2;$retry++){
             Check-Stop;[RelicNative]::DragRosterBar($window,$true);Start-Sleep -Milliseconds 350
             $nextSlots=Get-RosterSlots;$next=Select-RosterAvatar $nextSlots[0]
-            if($next.id-cne$first){$moved=$true;break}
+            if($next.id-cne$first-or-not(Test-RosterRailPosition $slots $nextSlots)){$moved=$true;break}
         }
         if(-not$moved){return}
         # Every page must overlap a verified character; a drag cannot jump over unseen characters.
