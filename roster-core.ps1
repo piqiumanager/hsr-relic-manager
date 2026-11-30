@@ -9,10 +9,31 @@ function Get-RosterMenuEntries($Lines){
         };if($group){$result+=,$group}
     };return ,$result
 }
-function Get-RosterAccountUid($Lines){
+function Get-RosterAccountUid($Lines,[switch]$Footer){
     $text=($Lines|ForEach-Object{([string]$_.text)-replace '\s',''})-join "`n"
-    $found=@([regex]::Matches($text,'(?i)U[1I]D[:：]?([0-9]{8,10})(?![0-9])')|ForEach-Object{$_.Groups[1].Value}|Select-Object -Unique)
-    if($found.Count-ne 1){throw '未能唯一识别当前账号 UID，请退出对话后重新读取。'};return $found[0]
+    $label=if($Footer){'(?:U[1IL丨]D|U旧|U《D|出D)'}else{'U[1I]D'}
+    $separator=if($Footer){'[:：二=]?'}else{'[:：]?'}
+    $labelPattern='(?i)(?='+$label+$separator+'[0-9])';$labelCount=[regex]::Matches($text,$labelPattern).Count
+    $text=[regex]::Replace($text,$labelPattern,"`n")
+    $uidMatches=[regex]::Matches($text,('(?i)'+$label+$separator+'([0-9]{9,10})(?![0-9A-Za-z])'))
+    $found=@($uidMatches|ForEach-Object{$_.Groups[1].Value}|Select-Object -Unique)
+    if($found.Count-ne 1-or$uidMatches.Count-ne$labelCount){throw '未能唯一识别游戏左下角 UID，账号名单尚未应用。'};return $found[0]
+}
+function Get-RosterMenuState($Lines){
+    $entries=@(Get-RosterMenuEntries $Lines|ForEach-Object{$_}|Where-Object{$_.x-ge 1230-and$_.x-lt 1885-and$_.y-ge 280-and$_.y-lt 1040})
+    $anchors=@('商店','好友','委托','合成','成就','短信','无名勋礼','跃迁','指南','联机玩法','导航','教学目录','编队','背包','任务','游戏工具','旅情事记')
+    $labels=@($entries|ForEach-Object{Normalize-RosterText $_.text});$seen=@($labels|Where-Object{$_-in$anchors}|Select-Object -Unique)
+    $roles=@($entries|Where-Object{(Normalize-RosterText $_.text)-ceq'角色'})
+    if($seen.Count-lt 2-and$labels-contains'登出'-and$labels-contains'退出'){return @{kind='login';anchorCount=$seen.Count;roleCount=$roles.Count}}
+    $kind=if($seen.Count-ge 2-or$roles.Count-ge 1){'menu'}else{'unknown'}
+    $point=if($seen.Count-ge 2-and$roles.Count-eq 1){@([int]($roles[0].x+$roles[0].width/2),[int]($roles[0].y+$roles[0].height/2))}else{$null}
+    return @{kind=$kind;anchorCount=$seen.Count;roleCount=$roles.Count;rolePoint=$point}
+}
+function ConvertFrom-RosterScaledOcr($Lines,$Rect,[double]$Scale,[double]$Padding){
+    $mapped=@();foreach($line in $Lines){
+        $words=@($line.words|Where-Object{$null-ne$_}|ForEach-Object{@{text=$_.text;x=$Rect.x+($_.x-$Padding)/$Scale;y=$Rect.y+($_.y-$Padding)/$Scale;width=$_.width/$Scale;height=$_.height/$Scale}})
+        $mapped+=,@{text=$line.text;x=$Rect.x+($line.x-$Padding)/$Scale;y=$Rect.y+($line.y-$Padding)/$Scale;width=$line.width/$Scale;height=$line.height/$Scale;words=$words}
+    };return ,$mapped
 }
 function Get-RosterPath($Lines){
     $paths=@('毁灭','巡猎','智识','同谐','虚无','存护','丰饶','记忆','欢愉')

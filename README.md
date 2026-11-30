@@ -2,7 +2,7 @@
 
 Windows 简体中文客户端的遗器整理工具。只按当前账号已有五星角色的 Fribbels 权重评分，低分自动解锁并标记弃置，分解由玩家确认。
 
-**[下载 v1.5.6 测试版：EXE＋中文说明](https://github.com/piqiumanager/hsr-relic-manager/releases/download/v1.5.6/hsr-relic-manager-v1.5.6-windows.zip)** · [发布页](https://github.com/piqiumanager/hsr-relic-manager/releases/tag/v1.5.6)
+**[下载 v1.5.7 测试版：EXE＋中文说明](https://github.com/piqiumanager/hsr-relic-manager/releases/download/v1.5.7/hsr-relic-manager-v1.5.7-windows.zip)** · [发布页](https://github.com/piqiumanager/hsr-relic-manager/releases/tag/v1.5.7)
 
 ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 Python、Node 或另下素材。
 
@@ -49,9 +49,15 @@ ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 
 
 ![评分排序，示例数据](docs/sorting.png)
 
+## 角色读取修复
+
+v1.5.7 修复正确手机菜单仍报“未找到角色入口”的问题。菜单区域单独放大识别，低对比画面增加对比度回退；已识别手机菜单时保持菜单并等待，取消反复按 Esc。左下角 UID 单独识别，通过多个处理结果及连续两帧核对账号与点击位置。仅兼容 UID 标签的已知字形误读，不猜测或替换账号数字。登录页单独提示进入游戏。
+
+本机保存的 6 张真实手机菜单截图已回放通过角色入口与 UID 识别，1 张登录页被正确拒绝。回放没有捕获当前游戏画面或发送游戏输入。玩家截图、UID 和账号数据不在仓库或发布包中。
+
 ## 验证与开发
 
-32 组基础离线套件、3 组无界面浏览器流程及完整 3000 件模拟背包回归通过。包含账号名单限制、停止与重试、风套高速保护、真实评分和文件通信代码。**本轮未操作真实游戏，实际账号菜单、角色顶栏、解锁弃置及材料菜单仍待实机复测，本版继续为测试版。** [验证记录](docs/VALIDATION.md)。
+本轮 34 组基础离线套件及完整 3000 件模拟背包回归通过；既有 3 组界面流程保留验证。包含账号名单限制、停止与重试、风套高速保护、真实评分和文件通信代码。**本轮未操作真实游戏，实际账号菜单、角色顶栏、解锁弃置及材料菜单仍待实机复测，本版继续为测试版。** [验证记录](docs/VALIDATION.md)。
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-ocr.ps1

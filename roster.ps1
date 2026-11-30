@@ -41,7 +41,7 @@ try{
     [IO.Directory]::CreateDirectory($JobDirectory)|Out-Null;Save-RosterState 'starting' '正在连接游戏并读取账号角色…'
     Add-Type -AssemblyName System.Drawing;Add-Type -AssemblyName System.Windows.Forms
     Add-Type -Path (Join-Path $base 'marker-native.cs') -ReferencedAssemblies System.Drawing,System.Windows.Forms
-    . (Join-Path $base 'marker-core.ps1');. (Join-Path $base 'roster-core.ps1');. (Join-Path $base 'roster-navigation.ps1')
+    . (Join-Path $base 'marker-core.ps1');. (Join-Path $base 'roster-core.ps1');. (Join-Path $base 'roster-menu.ps1');. (Join-Path $base 'roster-navigation.ps1')
     [RelicNative]::SetProcessDPIAware()|Out-Null;Initialize-MarkerOcr
     $window=[RelicNative]::FindGame();if($window.Width-ne 1920-or$window.Height-ne 1080){throw '角色读取需要 1920×1080 客户区。'}
     $data=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $base 'source/data.json'),$utf8));[RelicNative]::Activate($window)

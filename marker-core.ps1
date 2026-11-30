@@ -100,6 +100,9 @@ function Initialize-MarkerOcr {
     $language=@([Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | Where-Object {$_.LanguageTag -match '^(zh-Hans(?:-|$)|zh-CN$|zh-SG$)'}) | Select-Object -First 1
     if(-not $language){throw '本机没有中文 OCR 语言包。请在 Windows 语言设置安装简体中文的文字识别组件后重试。'}
     $script:MarkerOcr=[Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($language)
+    $script:MarkerEnglishOcr=$null
+    $english=@([Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages|Where-Object{$_.LanguageTag-match'^en(?:-|$)'})|Select-Object -First 1
+    if($english){try{$script:MarkerEnglishOcr=[Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($english)}catch{}}
     $script:MarkerAsTask=[System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {$_.Name -eq 'AsTask' -and $_.IsGenericMethod -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'} | Select-Object -First 1
 }
 function Wait-MarkerWinRT($Operation,[Type]$ResultType) {
@@ -119,7 +122,8 @@ function Merge-MarkerOcrLines($Lines){
     $result=@();foreach($row in $rows){$words=@($row.words|Sort-Object @{Expression={$_.x}});$left=($words.x|Measure-Object -Minimum).Minimum;$top=($words.y|Measure-Object -Minimum).Minimum;$right=($words|ForEach-Object{$_.x+$_.width}|Measure-Object -Maximum).Maximum;$bottom=($words|ForEach-Object{$_.y+$_.height}|Measure-Object -Maximum).Maximum;$result+=,@{text=($words.text-join' ');x=$left;y=$top;width=$right-$left;height=$bottom-$top;words=$words}}
     return ,@($result|Sort-Object @{Expression={$_.y}})
 }
-function Read-MarkerOcr([string]$File) {
+function Read-MarkerOcr([string]$File,$Engine=$null) {
+    $activeEngine=if($Engine){$Engine}else{$script:MarkerOcr}
     $File=[IO.Path]::GetFullPath($File)
     $storage=Wait-MarkerWinRT ([Windows.Storage.StorageFile]::GetFileFromPathAsync($File)) ([Windows.Storage.StorageFile])
     $stream=Wait-MarkerWinRT ($storage.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
@@ -127,7 +131,7 @@ function Read-MarkerOcr([string]$File) {
     try {
         $decoder=Wait-MarkerWinRT ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
         $bitmap=Wait-MarkerWinRT ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
-        $recognition=Wait-MarkerWinRT ($script:MarkerOcr.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+        $recognition=Wait-MarkerWinRT ($activeEngine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
         $lines=@();foreach($line in $recognition.Lines){$words=@($line.Words);if($words.Count){$x=($words|ForEach-Object{$_.BoundingRect.X}|Measure-Object -Minimum).Minimum;$y=($words|ForEach-Object{$_.BoundingRect.Y}|Measure-Object -Minimum).Minimum;$right=($words|ForEach-Object{$_.BoundingRect.X+$_.BoundingRect.Width}|Measure-Object -Maximum).Maximum;$bottom=($words|ForEach-Object{$_.BoundingRect.Y+$_.BoundingRect.Height}|Measure-Object -Maximum).Maximum;$wordBoxes=@($words|ForEach-Object{@{text=$_.Text;x=[double]$_.BoundingRect.X;y=[double]$_.BoundingRect.Y;width=[double]$_.BoundingRect.Width;height=[double]$_.BoundingRect.Height}});$lines+=,@{text=$line.Text;x=[double]$x;y=[double]$y;width=[double]($right-$x);height=[double]($bottom-$y);words=$wordBoxes}}}
         return ,(Merge-MarkerOcrLines $lines)
     } finally {if($null -ne $bitmap){$bitmap.Dispose()};$stream.Dispose()}

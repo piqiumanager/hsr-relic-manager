@@ -4,18 +4,30 @@ function Read-RosterRegion($Bitmap,$Rect,[string]$Name){
     try{if($Name-eq'summary'){$g=[Drawing.Graphics]::FromImage($b);try{$g.FillRectangle([Drawing.Brushes]::Black,4,8,32,85)}finally{$g.Dispose()}};$file=Join-Path $JobDirectory ('roster-'+$Name+'.png');$b.Save($file,[Drawing.Imaging.ImageFormat]::Png);return ,(Read-MarkerOcr $file)}finally{$b.Dispose()}
 }
 function Open-GameAccountMenu {
-    for($attempt=0;$attempt-lt 6;$attempt++){
+    $previous=$null;$sawMenu=$false;$escapes=0;$unknownFrames=0;$lastKind='unknown';$uidFailed=$false;$timer=[Diagnostics.Stopwatch]::StartNew()
+    for($attempt=0;$attempt-lt 16;$attempt++){
+        if($timer.Elapsed.TotalSeconds-ge 25){break}
         Check-Stop;$frame=[RelicNative]::Capture($window)
         try{
-            $lines=Read-RosterRegion $frame @{x=0;y=0;width=1920;height=1080} 'menu'
-            $entries=Get-RosterMenuEntries $lines
-            $role=@($entries|Where-Object{(Normalize-RosterText $_.text)-ceq'角色'-and$_.x-ge 1230-and$_.y-ge 250-and$_.y-le 1030})
-            $bag=@($entries|Where-Object{(Normalize-RosterText $_.text)-ceq'背包'-and$_.x-ge 1230-and$_.y-ge 250})
-            if($role.Count-eq 1-and$bag.Count-eq 1){$uid=Get-RosterAccountUid $lines;return @{accountUid=$uid;rolePoint=@([int]($role[0].x+$role[0].width/2),[int]($role[0].y+$role[0].height/2))}}
+            $menu=Read-RosterMenuFrame $frame;$lastKind=$menu.kind;Check-Stop
+            if($menu.kind-eq'login'){throw '当前停在游戏登录页，请先进入游戏主界面，再读取角色。'}
+            $uid=$null
+            if($menu.kind-eq'menu'){$sawMenu=$true;$unknownFrames=0}
+            if($menu.rolePoint){try{$uid=Read-RosterFooterUid $frame}catch{$uidFailed=$true};Check-Stop}
+            $record=@{attempt=$attempt+1;kind=$menu.kind;anchors=$menu.anchorCount;roles=$menu.roleCount;uidReadable=[bool]$uid;passes=$menu.diagnostics}
+            [IO.File]::AppendAllText((Join-Path $JobDirectory 'menu-diagnostics.jsonl'),(ConvertTo-Json $record -Depth 8 -Compress)+"`n",(New-Object Text.UTF8Encoding($false)))
+            if($uid-and$menu.rolePoint){
+                if($previous-and$previous.accountUid-ceq$uid-and[Math]::Abs($previous.rolePoint[0]-$menu.rolePoint[0])-le 12-and[Math]::Abs($previous.rolePoint[1]-$menu.rolePoint[1])-le 12){return @{accountUid=$uid;rolePoint=$menu.rolePoint}}
+                $previous=@{accountUid=$uid;rolePoint=$menu.rolePoint}
+            }else{$previous=$null}
         }finally{$frame.Dispose()}
-        [RelicNative]::TapNavigation($window,'Escape');Start-Sleep -Milliseconds 600
+        # Never toggle a recognized phone menu closed just because OCR or its animation needs another frame.
+        if(-not$sawMenu-and$lastKind-eq'unknown'){$unknownFrames++;if($unknownFrames-ge 3-and$escapes-lt 3){Check-Stop;[RelicNative]::TapNavigation($window,'Escape');$escapes++;$unknownFrames=0;Start-Sleep -Milliseconds 650;continue}}
+        Start-Sleep -Milliseconds 250
     }
-    throw '未找到手机菜单的角色入口，请退出对话或战斗后重试。'
+    if($uidFailed){throw '手机菜单已识别，但左下角 UID 未能稳定读取；未应用账号名单，请重试读取。'}
+    if($sawMenu){throw '手机菜单已识别，但“角色”文字尚未稳定识别；已保留当前菜单，请重试读取。'}
+    throw '尚未识别到游戏手机菜单，请停在游戏主界面后重试读取。'
 }
 function Assert-RosterAccount([string]$ExpectedUid){
     $menu=Open-GameAccountMenu
