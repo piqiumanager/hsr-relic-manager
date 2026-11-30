@@ -3,6 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {chromium}=require(process.env.HSR_PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'..'),origin=process.env.HSR_TEST_ORIGIN||'http://127.0.0.1:3255';
+const screenshots=process.env.HSR_TEST_SCREENSHOT_DIR||path.join(root,'docs');fs.mkdirSync(screenshots,{recursive:true});
 (async()=>{
  const browser=await chromium.launch({headless:true,...(process.env.HSR_CHROME?{executablePath:process.env.HSR_CHROME}:{})});
  try{
@@ -54,7 +55,7 @@ const root=path.resolve(__dirname,'..'),origin=process.env.HSR_TEST_ORIGIN||'htt
   await page.evaluate(()=>document.getElementById('demoBtn').click());await page.waitForFunction(()=>RelicDesk.result?.rows.length===112);await page.locator('#detailsBtn').click();
   async function sorted(column,descending){const ns=await page.locator('#detailRows tr').evaluateAll((rs,c)=>rs.map(r=>Number(r.cells[c].textContent)).filter(Number.isFinite),column);assert.ok(ns.length>50);assert.ok(ns.every((v,i)=>!i||(descending?ns[i-1]>=v:ns[i-1]<=v)));}
   await sorted(2,true);await page.locator('#sort-average').click();await sorted(3,true);await page.locator('#sort-average').click();await sorted(3,false);await page.locator('#sort-best').click();await sorted(4,true);
-  await page.screenshot({path:path.join(root,'docs/sorting.png')});await page.locator('#closeDialog').click();await page.screenshot({path:path.join(root,'docs/preview.png')});await page.setViewportSize({width:780,height:620});assert.equal(await page.locator('#stopBtn').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),true);
+  await page.screenshot({path:path.join(screenshots,'sorting.png')});await page.locator('#closeDialog').click();await page.screenshot({path:path.join(screenshots,'preview.png')});await page.setViewportSize({width:780,height:620});assert.equal(await page.locator('#stopBtn').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),true);
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log('Live UI passed: start without login, protected/low/high/invalid decisions, preview, stop during scoring, local OCR, three sort keys and responsive layout. Game actions and external requests: 0.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -35,6 +35,18 @@ function ConvertFrom-RosterScaledOcr($Lines,$Rect,[double]$Scale,[double]$Paddin
         $mapped+=,@{text=$line.text;x=$Rect.x+($line.x-$Padding)/$Scale;y=$Rect.y+($line.y-$Padding)/$Scale;width=$line.width/$Scale;height=$line.height/$Scale;words=$words}
     };return ,$mapped
 }
+function Get-RosterDetailState($Lines){
+    $expected=@{ '详情'=155; '光锥'=250; '行迹'=345; '遗器'=440; '星魂'=535 };$found=@{};$detailPoint=$null
+    foreach($line in $Lines){
+        $valid=$true;foreach($key in @('x','y','width','height')){try{if($null-eq$line.$key-or[double]::IsNaN([double]$line.$key)-or[double]::IsInfinity([double]$line.$key)){$valid=$false}}catch{$valid=$false}}
+        if(-not$valid-or$line.x-lt 195-or$line.x-gt 345-or$line.width-lt 8-or$line.width-gt 150-or$line.height-lt 7-or$line.height-gt 55){continue}
+        $text=Normalize-RosterText $line.text;$cy=$line.y+$line.height/2
+        foreach($label in $expected.Keys){if($text.Contains($label)-and[Math]::Abs($cy-$expected[$label])-le 34){
+            $found[$label]=$true;if($label-ceq'详情'){$detailPoint=@([int]($line.x+$line.width/2),[int]$cy)}
+        }}
+    }
+    return @{valid=($found.Count-ge 3-and$found.ContainsKey('详情'));anchors=@($found.Keys|Sort-Object);anchorCount=$found.Count;detailPoint=$detailPoint}
+}
 function Get-RosterPath($Lines){
     $paths=@('毁灭','巡猎','智识','同谐','虚无','存护','丰饶','记忆','欢愉')
     $text=Normalize-RosterText (($Lines|ForEach-Object{$_.text})-join'');$found=@($paths|Where-Object{$text-match$_})

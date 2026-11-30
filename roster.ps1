@@ -60,14 +60,16 @@ try{
     $data=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $base 'source/data.json'),$utf8));[RelicNative]::Activate($window)
     $menu=Open-GameAccountMenu;$uid=$menu.accountUid
     [RelicNative]::ClickVerifiedControl($window,$menu.rolePoint[0],$menu.rolePoint[1]);Start-Sleep -Milliseconds 800
+    $detail=Wait-RosterDetailPage;Check-Stop
+    [RelicNative]::ClickVerifiedControl($window,$detail.detailPoint[0],$detail.detailPoint[1]);Start-Sleep -Milliseconds 350
     Invoke-RosterTraversal;Check-Stop
     # Return to the menu and bind the completed scan to the same account again.
     $after=Open-GameAccountMenu;if($after.accountUid-cne$uid){throw '读取期间账号发生变化，名单未应用。'}
     $result=@{state='complete';complete=$true;source='game-character-ocr';accountUid=$uid;characters=$characters.ToArray();visitedCount=$visited.Count;pages=$state.pages;readAt=[DateTime]::UtcNow.ToString('o');digest=(Get-RosterDigest $uid $characters.ToArray())}
     Assert-AccountRoster $result $data|Out-Null;Save-AccountRoster $result;Save-RosterState 'complete' ('已读取已有五星 '+$characters.Count+' 位，筛选与强化均只按这些角色评分。')
 }catch{
-    $status=if($_.Exception.GetBaseException()-is[OperationCanceledException]){'stopped'}else{'failed'}
+    $cause=$_.Exception.GetBaseException();$status=if($cause-is[OperationCanceledException]){'stopped'}else{'failed'}
     [IO.File]::WriteAllText((Join-Path $JobDirectory 'failure.log'),($_.ToString()+"`n"+$_.ScriptStackTrace),$utf8)
-    Save-AccountRoster @{state=$status;complete=$false;source='game-character-ocr';characters=$characters.ToArray();message=$_.Exception.Message}
-    Save-RosterState $status $_.Exception.Message;if($status-eq'failed'){exit 1}
+    Save-AccountRoster @{state=$status;complete=$false;source='game-character-ocr';characters=$characters.ToArray();message=$cause.Message}
+    Save-RosterState $status $cause.Message;if($status-eq'failed'){exit 1}
 }

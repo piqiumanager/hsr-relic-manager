@@ -8,4 +8,14 @@ $b=New-Object Drawing.Bitmap(1920,1080);$g=[Drawing.Graphics]::FromImage($b);$fo
 try{$g.Clear([Drawing.Color]::Black);$g.DrawString('角色',$font,[Drawing.Brushes]::White,1300,400);$g.DrawString('背包',$font,[Drawing.Brushes]::White,1550,400);$g.DrawString('UID:900000001',$font,[Drawing.Brushes]::White,25,1020);$file=Join-Path $dir 'menu.png';$b.Save($file,[Drawing.Imaging.ImageFormat]::Png)}finally{$g.Dispose();$font.Dispose();$b.Dispose()}
 $lines=Read-MarkerOcr $file;$uid=Get-RosterAccountUid $lines;$entries=Get-RosterMenuEntries $lines
 if($uid-ne'900000001'-or@($entries|Where-Object{(Normalize-RosterText $_.text)-ceq'角色'}).Count-ne 1-or@($entries|Where-Object{(Normalize-RosterText $_.text)-ceq'背包'}).Count-ne 1){throw ('Generated menu OCR failed: '+(ConvertTo-Json $lines -Depth 6 -Compress))}
-Write-Output 'Roster Windows Simplified Chinese OCR passed: name, path, level, UID and separated menu labels; generated images, no game input.'
+. (Join-Path $root 'roster-navigation.ps1');. (Join-Path $root 'roster-menu.ps1')
+Add-Type -AssemblyName System.Windows.Forms;Add-Type -Path (Join-Path $root 'marker-native.cs') -ReferencedAssemblies System.Drawing,System.Windows.Forms
+$JobDirectory=$dir;$b=New-Object Drawing.Bitmap(1920,1080);$g=[Drawing.Graphics]::FromImage($b);$font=New-Object Drawing.Font('Microsoft YaHei',18,[Drawing.FontStyle]::Regular,[Drawing.GraphicsUnit]::Pixel)
+try{
+ $g.Clear([Drawing.Color]::FromArgb(24,30,45));$g.DrawString('阮·梅',$font,[Drawing.Brushes]::White,1530,127);$g.DrawString('同谐',$font,[Drawing.Brushes]::LightGray,1530,175);$g.DrawString('等级80/80',$font,[Drawing.Brushes]::White,1530,235)
+ $lines=Read-RosterRegion $b @{x=1480;y=112;width=410;height=180} 'summary';$r=ConvertFrom-RosterSummary $lines $data
+ if($r.id-ne'1303'-or$r.level-ne 80){throw 'Production enlarged summary OCR failed on small character labels'}
+ foreach($label in @(@('详情',140),@('光锥',235),@('行迹',330),@('遗器',425),@('星魂',520))){$g.DrawString($label[0],$font,[Drawing.Brushes]::White,210,$label[1])}
+ $detail=Read-RosterDetailFrame $b;if(-not$detail.valid){throw 'Production character-menu OCR failed on generated page'}
+}finally{$g.Dispose();$font.Dispose();$b.Dispose()}
+Write-Output 'Roster Windows Simplified Chinese OCR passed: name, path, level, UID, menu labels and production enlarged detail/summary regions; generated images, no game input.'

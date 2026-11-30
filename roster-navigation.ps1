@@ -6,7 +6,13 @@ function Test-RosterRailPosition($Left,$Right){
 }
 function Read-RosterRegion($Bitmap,$Rect,[string]$Name){
     $b=[RelicNative]::Crop($Bitmap,$Rect.x,$Rect.y,$Rect.width,$Rect.height)
-    try{if($Name-eq'summary'){$g=[Drawing.Graphics]::FromImage($b);try{$g.FillRectangle([Drawing.Brushes]::Black,4,8,32,85)}finally{$g.Dispose()}};$file=Join-Path $JobDirectory ('roster-'+$Name+'.png');$b.Save($file,[Drawing.Imaging.ImageFormat]::Png);return ,(Read-MarkerOcr $file)}finally{$b.Dispose()}
+    try{
+        if($Name-eq'summary'){
+            $g=[Drawing.Graphics]::FromImage($b);try{$g.FillRectangle([Drawing.Brushes]::Black,4,8,32,85)}finally{$g.Dispose()}
+            return ,(Read-RosterMappedRegion $b @{x=0;y=0;width=$b.Width;height=$b.Height} 'summary' 0)
+        }
+        $file=Join-Path $JobDirectory ('roster-'+$Name+'.png');$b.Save($file,[Drawing.Imaging.ImageFormat]::Png);return ,(Read-MarkerOcr $file)
+    }finally{$b.Dispose()}
 }
 function Open-GameAccountMenu {
     $previous=$null;$sawMenu=$false;$escapes=0;$unknownFrames=0;$lastKind='unknown';$uidFailed=$false;$timer=[Diagnostics.Stopwatch]::StartNew()
@@ -39,19 +45,42 @@ function Assert-RosterAccount([string]$ExpectedUid){
     if($menu.accountUid-cne$ExpectedUid){throw '当前游戏账号与已读取的五星名单不一致，请到“账号角色”重新读取。'}
     Check-Stop;[RelicNative]::TapNavigation($window,'Escape');Start-Sleep -Milliseconds 450
 }
+function Read-RosterDetailFrame($Frame){
+    $best=@{valid=$false;anchorCount=0;anchors=@();detailPoint=$null};$passes=@()
+    foreach($mode in @(0,1,2)){
+        $lines=Read-RosterMappedRegion $Frame @{x=200;y=120;width=150;height=460} ('tabs-'+$mode) $mode
+        $current=Get-RosterDetailState $lines;$passes+=,@{mode=$mode;anchors=$current.anchors}
+        if($current.anchorCount-gt$best.anchorCount){$best=$current};if($current.valid){$best=$current;break}
+    }
+    [IO.File]::AppendAllText((Join-Path $JobDirectory 'detail-diagnostics.jsonl'),(ConvertTo-Json @{valid=$best.valid;anchors=$best.anchors;passes=$passes} -Depth 6 -Compress)+"`n",(New-Object Text.UTF8Encoding($false)))
+    if(-not$best.valid){$Frame.Save((Join-Path $JobDirectory 'roster-detail-unrecognized.png'),[Drawing.Imaging.ImageFormat]::Png)}
+    return $best
+}
 function Assert-RosterDetailScreen($Frame){
-    $lines=Read-RosterRegion $Frame @{x=90;y=120;width=270;height=460} 'tabs';$text=Normalize-RosterText (($lines|ForEach-Object{$_.text})-join'')
-    if($text-notmatch'详情'-or$text-notmatch'光锥'-or$text-notmatch'星魂'){throw '未确认进入已拥有角色详情界面。'}
+    if(-not(Read-RosterDetailFrame $Frame).valid){throw '角色菜单文字尚未稳定识别，未确认角色详情页。'}
+}
+function Wait-RosterDetailPage {
+    for($retry=0;$retry-lt 8;$retry++){
+        Check-Stop;$frame=[RelicNative]::Capture($window)
+        try{$detail=Read-RosterDetailFrame $frame}finally{$frame.Dispose()}
+        if($detail.valid){return $detail};Start-Sleep -Milliseconds 300
+    }
+    throw '角色详情页未能稳定识别，请查看本次角色读取记录。'
 }
 function Read-RosterCharacter {
     $last=$null
-    for($retry=0;$retry-lt 3;$retry++){
+    for($retry=0;$retry-lt 6;$retry++){
         Check-Stop;$frame=[RelicNative]::Capture($window)
-        try{Assert-RosterDetailScreen $frame;$lines=Read-RosterRegion $frame @{x=1480;y=112;width=410;height=180} 'summary'}finally{$frame.Dispose()}
-        try{$item=ConvertFrom-RosterSummary $lines $data}catch{$item=$null;$parseError=$_}
+        try{
+            $detail=Read-RosterDetailFrame $frame
+            if($detail.valid){$lines=Read-RosterRegion $frame @{x=1480;y=112;width=410;height=180} 'summary'}else{$lines=$null;$last=$null}
+        }finally{$frame.Dispose()}
+        if(-not$lines){Start-Sleep -Milliseconds 250;continue}
+        try{$item=ConvertFrom-RosterSummary $lines $data}catch{$item=$null;$parseError=$_;$last=$null}
         if($item){if($last-and$last.id-ceq$item.id-and$last.level-eq$item.level){return $item};$last=$item}
         Start-Sleep -Milliseconds 200
     }
+    if(-not$lines){throw '切换角色后页面未能稳定识别，读取未完成。'}
     # The protagonist can have a custom nickname. Confirm its information text; never guess by name/path.
     Check-Stop;[RelicNative]::ClickVerifiedControl($window,243,623);Start-Sleep -Milliseconds 350
     $frame=[RelicNative]::Capture($window);try{$intro=Read-RosterRegion $frame @{x=1480;y=330;width=410;height=230} 'intro'}finally{$frame.Dispose()}
@@ -65,6 +94,12 @@ function Select-RosterAvatar([int]$X){
     return Read-RosterCharacter
 }
 function Get-RosterSlots {
-    Check-Stop;$frame=[RelicNative]::Capture($window)
-    try{Assert-RosterDetailScreen $frame;$slots=@([RelicNative]::RosterAvatarSlots($frame));if($slots.Count-lt 1-or$slots.Count-gt 13){throw '未能识别角色顶栏头像，读取未完成。'};return ,$slots}finally{$frame.Dispose()}
+    for($retry=0;$retry-lt 6;$retry++){
+        Check-Stop;$frame=[RelicNative]::Capture($window)
+        try{
+            if((Read-RosterDetailFrame $frame).valid){$slots=@([RelicNative]::RosterAvatarSlots($frame));if($slots.Count-ge 1-and$slots.Count-le 13){return ,$slots}}
+        }finally{$frame.Dispose()}
+        Start-Sleep -Milliseconds 250
+    }
+    throw '角色顶栏或详情菜单未能稳定识别，读取未完成。'
 }
