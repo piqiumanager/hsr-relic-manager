@@ -1,32 +1,91 @@
-﻿$ErrorActionPreference='Stop';$root=Split-Path $PSScriptRoot -Parent;$checks=0
-Add-Type -TypeDefinition 'public static class RelicNative {public static int Page,Last,Drags;public static bool Jump,UnstableStart;public static void DragRosterBar(object w,bool forward){Drags++;if(forward)Page=System.Math.Min(Last,Page+(Jump?2:1));else Page=UnstableStart?1-Page:System.Math.Max(0,Page-1);}}'
-. (Join-Path $root 'roster-core.ps1')
-. (Join-Path $root 'roster-navigation.ps1')
-$tokens=$null;$errors=$null;$ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'roster.ps1'),[ref]$tokens,[ref]$errors);if($errors.Count){throw $errors[0].Message}
-foreach($f in $ast.FindAll({param($n)$n-is[Management.Automation.Language.FunctionDefinitionAst]},$true)){if($f.Name-in @('Move-RosterRailToStart','Invoke-RosterTraversal','Add-RosterCharacter')){Invoke-Expression $f.Extent.Text}}
-function Assert($v,$m){if(-not$v){throw $m};$script:checks++}
-function Check-Stop {if(($script:cancel-and$state.scanned-ge 4)-or($script:stopDuringReset-and[RelicNative]::Drags-ge 1)){throw(New-Object OperationCanceledException('Stopped model'))}}
-function Start-Sleep {}
-function Save-RosterState($s,$m){$state.state=$s}
-function Get-RosterSlots {return ,@(0..($pages[[RelicNative]::Page].Count-1)|ForEach-Object{470+85*$_})}
-function Select-RosterAvatar($x){Check-Stop;$id=$pages[[RelicNative]::Page][[int](($x-470)/85)];if($script:stuck){$id=$pages[0][0]};return @{id=[string]$id;rarity=$(if($id%4-eq 0){4}else{5});name=('Synthetic '+$id);level=80}}
-function Reset($p){$script:pages=$p;$script:visited=@{};$script:characters=New-Object 'Collections.Generic.List[object]';$script:state=@{scanned=0;ownedFiveStar=0;pages=0};[RelicNative]::Page=0;[RelicNative]::Last=$p.Count-1;[RelicNative]::Drags=0;[RelicNative]::Jump=$false;[RelicNative]::UnstableStart=$false;$script:stuck=$false;$script:cancel=$false;$script:stopDuringReset=$false}
-Reset @(@(1..9),@(6..14),@(11..18));Invoke-RosterTraversal
-Assert ($visited.Count-eq 18-and$characters.Count-eq 14) 'Overlapping pages cover all characters and retain only five stars'
-Assert ($state.pages-eq 3) 'Final page handled without duplicate entries'
-foreach($initialPage in @(1,2)){
- Reset @(@(1..9),@(6..14),@(11..18));[RelicNative]::Page=$initialPage;Invoke-RosterTraversal
- Assert ($visited.Count-eq 18-and$characters.Count-eq 14) ('Opening a remembered middle/end portrait position still reads every character: '+$initialPage)
+﻿$ErrorActionPreference='Stop'
+$root=Split-Path $PSScriptRoot -Parent
+$checks=0
+Add-Type -TypeDefinition @'
+using System;
+public static class RelicNative {
+    public static int Page, Last, WheelCalls, Step, Misses;
+    public static bool Stuck, FailsToRewind;
+    public static void ScrollRosterGrid(object window, int delta) {
+        WheelCalls++;
+        if (Stuck || Misses-- > 0) return;
+        if (delta > 0 && FailsToRewind) return;
+        Page = delta > 0 ? 0 : Math.Min(Last, Math.Max(0, Page + Step));
+    }
 }
-Reset (,@(1..3));Invoke-RosterTraversal;Assert ($visited.Count-eq 3) 'Small roster with a single page'
-Reset @(@(1..8),@(1..9));Invoke-RosterTraversal;Assert ($visited.Count-eq 9) 'A final portrait revealed without changing the first character is still read'
-Assert (Test-RosterRailPosition @(490,590,690) @(492,588,694)) 'Small portrait detection jitter is tolerated'
-Assert (-not(Test-RosterRailPosition @(490,590) @(490,590,690))) 'Changed portrait count is movement'
-Assert (-not(Test-RosterRailPosition @(490,590) @(500,600))) 'Changed portrait offset is movement'
-Reset @(@(1..9),@(6..14));[RelicNative]::UnstableStart=$true;$bad=$false;try{Invoke-RosterTraversal}catch{$bad=$_.Exception.Message-match'列表开头'};Assert ($bad-and$visited.Count-eq 0) 'Unstable list start fails before any roster is accepted'
-Reset @(@(1..9),@(6..14));$script:stopDuringReset=$true;$bad=$false;try{Invoke-RosterTraversal}catch{$bad=$_.Exception-is[OperationCanceledException]};Assert ($bad-and$visited.Count-eq 0) 'Stop also cancels the initial rewind'
-Reset @(@(1..9),@(6..14));$script:stuck=$true;$bad=$false;try{Invoke-RosterTraversal}catch{$bad=$true};Assert $bad 'A failed avatar click cannot masquerade as a second character'
-Reset @(@(1..9),@(6..14),@(11..18));[RelicNative]::Jump=$true;Invoke-RosterTraversal;Assert ($visited.Count-eq 18) 'Overshooting page is backed up until overlap is established'
-Reset (,@(1..9));$script:cancel=$true;$bad=$false;try{Invoke-RosterTraversal}catch{$bad=$_.Exception-is[OperationCanceledException]};Assert ($bad-and$visited.Count-eq 4) 'Stop prevents reading the next character'
-$native=[IO.File]::ReadAllText((Join-Path $root 'roster.ps1'));Assert ($native-notmatch'ClickDiscard|Confirm-Enhancement|Mark-LiveRelic') 'Account scan contains no relic mutation calls'
-Write-Output ('Roster traversal checks passed: '+$checks+'; synthetic portrait rail, no game input.')
+'@
+$tokens=$null
+$errors=$null
+$ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'roster.ps1'),[ref]$tokens,[ref]$errors)
+if($errors.Count){throw $errors[0].Message}
+foreach($f in $ast.FindAll({param($n)$n-is[Management.Automation.Language.FunctionDefinitionAst]},$true)){
+    if($f.Name-in @('Move-RosterGridToTop','Test-RosterGridOverlap','Invoke-RosterTraversal','Add-RosterCharacter')){Invoke-Expression $f.Extent.Text}
+}
+function Assert($value,$message){if(-not$value){throw $message};$script:checks++}
+function Check-Stop {
+    if($script:cancelAfterScroll-and[RelicNative]::WheelCalls-gt 0){throw (New-Object OperationCanceledException('Stopped test'))}
+}
+function Start-Sleep {}
+function Save-RosterState($status,$message){$state.state=$status}
+function Wait-RosterGridPage {
+    Check-Stop
+    $index=[RelicNative]::Page
+    $thumb=if($pages.Count-eq 1){@()}elseif($index-eq [RelicNative]::Last){@(751,930)}else{@((125+180*$index),(303+180*$index))}
+    return @{cards=@($pages[$index]);top=($index-eq 0);signature=('page'+$index);thumb=@($thumb|Where-Object{$null-ne$_})}
+}
+function Select-RosterGridCard($card) {
+    Check-Stop
+    $id=if($script:repeatedCard){$pages[0][0]}else{$card}
+    return @{id=[string]$id;rarity=$(if($id%4-eq 0){4}else{5});name=('Test '+$id);level=80}
+}
+function Reset($list) {
+    $script:pages=$list
+    $script:visited=@{}
+    $script:characters=New-Object 'Collections.Generic.List[object]'
+    $script:state=@{scanned=0;ownedFiveStar=0;pages=0}
+    $script:cancelAfterScroll=$false
+    $script:repeatedCard=$false
+    [RelicNative]::Page=0
+    [RelicNative]::Last=$list.Count-1
+    [RelicNative]::WheelCalls=0
+    [RelicNative]::Step=1
+    [RelicNative]::Misses=0
+    [RelicNative]::Stuck=$false
+    [RelicNative]::FailsToRewind=$false
+}
+function Start-Model {Invoke-RosterTraversal (Wait-RosterGridPage)}
+function Assert-Failure([string]$messagePattern,[string]$message) {
+    $failed=$false
+    try{Start-Model}catch{$failed=$_.Exception.Message-like $messagePattern}
+    Assert $failed $message
+}
+foreach($start in 0..2){
+    Reset @(@(1..20),@(5..24),@(9..27))
+    [RelicNative]::Page=$start
+    Start-Model
+    Assert ($visited.Count-eq 27-and$characters.Count-eq 21-and$state.pages-eq 3) "Reads all 27 cards from starting page $start and keeps five-star members only"
+}
+Reset (,@(1..3));Start-Model
+Assert ($visited.Count-eq 3-and[RelicNative]::WheelCalls-eq 2) 'A short first page must stay in place after both scroll checks'
+Reset (,@(1..20))
+Assert-Failure '*无法确认已到底部*' 'A full grid without a detected scrollbar cannot certify a motionless page'
+Reset @(@(1..20),@(5..24));[RelicNative]::Misses=1
+Start-Model
+Assert ($visited.Count-eq 24) 'One lost scroll is retried before deciding that the list has stopped'
+Reset @(@(1..20),@(5..24));[RelicNative]::Stuck=$true
+Assert-Failure '*无法确认已到底部*' 'A motionless top scrollbar cannot be treated as the end'
+Reset @(@(1..20),@(5..24));[RelicNative]::Page=1;[RelicNative]::FailsToRewind=$true
+Assert-Failure '*已回到顶部*' 'A blocked rewind fails before selecting cards'
+Assert ($visited.Count-eq 0-and[RelicNative]::WheelCalls-eq 1) 'A blocked rewind does not keep scrolling'
+Reset @(@(1..20),@(17..36),@(33..48));[RelicNative]::Step=2
+Assert-Failure '*相邻角色清单无法连续核对*' 'A jump over a page cannot produce a complete roster'
+Reset @(@(1..20),@(5..24),(@(9..24)+@(1,25,26)))
+Assert-Failure '*已离开的角色*' 'An earlier card cannot reappear after ordered overlap'
+Assert (-not(Test-RosterGridOverlap @(1,2,3) @(3,2,4))) 'Partial overlap cannot hide backward movement'
+Reset @(@(1..20),@(5..24));$script:repeatedCard=$true
+Assert-Failure '*两张卡片读成同一角色*' 'A click stuck on one card cannot produce a complete roster'
+Reset @(@(1..20),@(5..24));$script:cancelAfterScroll=$true
+Assert-Failure 'Stopped test' 'Cancel stops after one scroll'
+$native=[IO.File]::ReadAllText((Join-Path $root 'roster.ps1'))
+Assert ($native-notmatch'DragRosterBar|ClickDiscard|Confirm-Enhancement|Mark-LiveRelic') 'Account scan cannot drag the top rail or mutate relics'
+Write-Output ('Roster traversal checks passed: '+$checks+'; simulated vertical grid only.')

@@ -1,7 +1,22 @@
 ﻿# Shared, screen-verified enhancement controls. No input is issued when this file is loaded.
-function Read-Frame($Rect,[string]$Name){
+function Read-Frame($Rect,[string]$Name,[int]$Mode=0){
     Check-Stop;$b=[RelicNative]::Capture($window)
-    try{$crop=[RelicNative]::Crop($b,$Rect.x,$Rect.y,$Rect.width,$Rect.height);try{$file=Join-Path $JobDirectory ($Name+'.png');$crop.Save($file,[Drawing.Imaging.ImageFormat]::Png);$lines=Read-MarkerOcr $file;foreach($line in $lines){$line.x+=$Rect.x;$line.y+=$Rect.y;foreach($word in $line.words){$word.x+=$Rect.x;$word.y+=$Rect.y}};return ,$lines}finally{$crop.Dispose()}}finally{$b.Dispose()}
+    try{
+        $crop=[RelicNative]::Crop($b,$Rect.x,$Rect.y,$Rect.width,$Rect.height)
+        try{
+            if($Mode-eq 1){
+                $processed=New-Object Drawing.Bitmap(($crop.Width*2),($crop.Height*2))
+                $graphics=[Drawing.Graphics]::FromImage($processed)
+                try{$graphics.InterpolationMode=[Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic;$graphics.DrawImage($crop,0,0,$processed.Width,$processed.Height)}finally{$graphics.Dispose()}
+            }elseif($Mode-eq 2){$processed=[RelicNative]::NumericOcrImage($crop,-1)}
+            else{$processed=$crop}
+            try{
+                $file=Join-Path $JobDirectory ($Name+'.png');$processed.Save($file,[Drawing.Imaging.ImageFormat]::Png);$lines=Read-MarkerOcr $file
+                if($Mode-eq 0){foreach($line in $lines){$line.x+=$Rect.x;$line.y+=$Rect.y;foreach($word in $line.words){$word.x+=$Rect.x;$word.y+=$Rect.y}}}
+                return ,$lines
+            }finally{if($processed-ne$crop){$processed.Dispose()}}
+        }finally{$crop.Dispose()}
+    }finally{$b.Dispose()}
 }
 function Text-Of($Lines){return Normalize-MarkerText (($Lines|ForEach-Object{$_.text})-join'')}
 function Click-Control($Control){if(-not$Control){throw '未找到所需游戏控件。'};Check-Stop;[RelicNative]::ClickVerifiedControl($window,$Control.cx,$Control.cy);Start-Sleep -Milliseconds 350}
@@ -16,8 +31,19 @@ function Assert-EnhancementScreen {
     if($head-notmatch'遗器详情|遗器强化'-or$body-notmatch'消耗材料'-or$body-notmatch'自动置入|自动添加'){throw '无法确认遗器强化界面。'}
 }
 function Assert-OldStats($Expected){
-    $lines=Read-Frame @{x=1340;y=185;width=550;height=365} 'old-stats';$observed=@($lines|ForEach-Object{Get-StatObservation $_.text}|Where-Object{$null-ne$_})
-    foreach($s in $Expected){$v=Get-DisplayValue $s.stat $s.value;$matches=@($observed|Where-Object{$_.stat-eq$s.stat-and[Math]::Abs($_.value-[double]$v)-lt 0.011});if($matches.Count-ne 1){throw '强化界面的原词条与选中遗器不一致。'}}
+    $rect=@{x=1340;y=185;width=550;height=365}
+    foreach($mode in @(0,1,2)){
+        $lines=Read-Frame $rect ('old-stats-'+$mode) $mode
+        $observed=@($lines|ForEach-Object{Get-StatObservation $_.text}|Where-Object{$null-ne$_})
+        $allMatch=$true
+        foreach($s in $Expected){
+            $value=[double](Get-DisplayValue $s.stat $s.value)
+            $matches=@($observed|Where-Object{$_.stat-eq$s.stat-and[Math]::Abs($_.value-$value)-lt 0.011})
+            if($matches.Count-ne 1){$allMatch=$false;break}
+        }
+        if($allMatch){return}
+    }
+    throw '强化界面的原词条与选中遗器不一致。'
 }
 function Set-MaterialRules([int]$Target){
     $grades=@('2星及以下','二星及以下','二星以下','3星及以下','三星及以下','三星以下','4星及以下','四星及以下','四星以下','5星及以下','五星及以下','五星以下','仅强化材料','仅经验材料')

@@ -48,11 +48,15 @@ function Save-State($name,$message){
 }
 function Check-Stop {if($script:case-eq'stop-high-unlock'-and[RelicNative]::Unlocks-gt 0){throw(New-Object OperationCanceledException('Stopped after high-potential unlock'))};if($script:case-eq'stop-score-ready'-and$script:scoreRequests-gt 0){throw(New-Object OperationCanceledException('Stopped while score response was arriving'))};if($script:case-eq'stop-after-upgrade'-and$script:confirmations-ge 1){throw(New-Object OperationCanceledException('Synthetic stop'))}}
 function Check-Inventory {Check-Stop;return $script:case-ne'left-inventory'}
-function Read-Selected($b,$index){
+function Read-Selected($b,$index,$numericMode=0){
     if([RelicNative]::Traversal){$script:physical=$script:bag[[RelicNative]::Index]}
     $script:reads++;$r=Clone $script:physical;$r._uid='live-'+$index;$r.lock=[RelicNative]::Locked;$r.discard=[RelicNative]::Marked
     if($script:case-eq'changed-after-mark'-and[RelicNative]::Marks-gt 0){$r.mainstat_value=112}
     if($script:case-eq'corrupt-upgrade'-and$script:confirmations-gt 0){$r.set_id='118'}
+    if($script:case-eq'read-back-fallback'-and$script:confirmations-eq 2){
+        $r|Add-Member -NotePropertyName numericMode -NotePropertyValue $numericMode -Force
+        if($numericMode-eq 0){$r.substats[1].value=35}
+    }
     if($script:case-eq'unknown-lock'){$r.lock=$null}
     return $r
 }
@@ -128,6 +132,9 @@ Assert (Run-Case) 'Stop after unlocking a high-potential relic is honored'
 Assert ($state.state-eq'stopped'-and$confirmations-eq 0-and[RelicNative]::Marks-eq 0) 'Cancellation after high unlock cannot spend materials or discard'
 Reset-Case 'becomes-low' $fixture.low[0] $true;$script:sequence=$fixture.low
 Assert (-not(Run-Case)-and($targets-join',')-eq'3,6'-and$state.confirmedSteps-eq 2-and$state.marked-eq 1-and[RelicNative]::Marks-eq 1) 'Actual scoring turns a +6 into discard and stops all further upgrades'
+Reset-Case 'read-back-fallback' $fixture.low[0] $true;$script:sequence=$fixture.low
+Assert (-not(Run-Case)-and($targets-join',')-eq'3,6'-and$state.confirmedSteps-eq 2-and[RelicNative]::Marks-eq 1) 'A decreasing OCR value triggers a fresh alternate read, with no duplicate +3 or premature mark'
+Assert ($records[0].numericMode-eq 1-and$records[0].discard) 'The verified alternate reading is reused to confirm the discard mark'
 foreach($name in @('bad-materials','corrupt-upgrade','stop-after-upgrade')){
     Reset-Case $name $fixture.high[0] $true;$script:sequence=$fixture.high
     Assert (Run-Case) ('Enhancement failure detected: '+$name)

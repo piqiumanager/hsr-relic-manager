@@ -10,45 +10,59 @@ function Add-RosterCharacter($Item){
     if($Item.rarity-eq 5){$characters.Add($Item);$state.ownedFiveStar=$characters.Count}
     Save-RosterState 'running' ('已读取 '+$state.scanned+' 位角色，已有五星 '+$state.ownedFiveStar+' 位。')
 }
-function Move-RosterRailToStart {
-    Save-RosterState 'running' '正在回到角色列表开头…'
-    $slots=Get-RosterSlots;$first=Select-RosterAvatar $slots[0];$stable=0
-    for($attempt=0;$attempt-lt 80;$attempt++){
-        Check-Stop;[RelicNative]::DragRosterBar($window,$false);Start-Sleep -Milliseconds 350
-        $nextSlots=Get-RosterSlots;$next=Select-RosterAvatar $nextSlots[0]
-        if($next.id-ceq$first.id-and(Test-RosterRailPosition $slots $nextSlots)){$stable++}else{$stable=0}
-        if($stable-ge 2){return}
-        $slots=$nextSlots;$first=$next
+function Move-RosterGridToTop($Page){
+    if($Page.top){return $Page}
+    for($i=0;$i-lt 3;$i++){
+        Check-Stop;[RelicNative]::ScrollRosterGrid($window,12000);Start-Sleep -Milliseconds 450
+        $next=Wait-RosterGridPage
+        if($next.top){return $next}
+        if($next.signature-ceq$Page.signature){break}
+        $Page=$next
     }
-    throw '未能回到角色列表开头，读取未完成。'
+    throw '未能确认角色清单已回到顶部，名单未应用。'
 }
-function Invoke-RosterTraversal {
-    Move-RosterRailToStart
-    $previous=$null;$lastSelected=''
-    for($page=0;$page-lt 40;$page++){
-        Check-Stop;$state.pages=$page+1;$slots=Get-RosterSlots;$pageIds=@()
-        foreach($x in $slots){$item=Select-RosterAvatar $x
-            if($lastSelected-ceq$item.id-and$pageIds.Count-gt 0){throw '点击头像后没有切换角色，读取未完成。'}
-            if($pageIds-contains$item.id){throw '本页重复识别同一头像，读取未完成。'}
-            $pageIds+=,$item.id;$lastSelected=$item.id;Add-RosterCharacter $item
+function Test-RosterGridOverlap($Before,$After){
+    for($count=[Math]::Min($Before.Count,$After.Count);$count-ge 1;$count--){
+        if(($Before[($Before.Count-$count)..($Before.Count-1)]-join',')-cne($After[0..($count-1)]-join',')){continue}
+        for($i=$count;$i-lt$After.Count;$i++){
+            if($After[$i]-in$Before){return $false}
         }
-        $first=$pageIds[0];$moved=$false
-        for($retry=0;$retry-lt 2;$retry++){
-            Check-Stop;[RelicNative]::DragRosterBar($window,$true);Start-Sleep -Milliseconds 350
-            $nextSlots=Get-RosterSlots;$next=Select-RosterAvatar $nextSlots[0]
-            if($next.id-cne$first-or-not(Test-RosterRailPosition $slots $nextSlots)){$moved=$true;break}
-        }
-        if(-not$moved){return}
-        # Every page must overlap a verified character; a drag cannot jump over unseen characters.
-        for($back=0;-not$visited.ContainsKey($next.id)-and$back-lt 3;$back++){
-            Check-Stop;[RelicNative]::DragRosterBar($window,$false);Start-Sleep -Milliseconds 350
-            $nextSlots=Get-RosterSlots;$next=Select-RosterAvatar $nextSlots[0]
-        }
-        if(-not$visited.ContainsKey($next.id)){throw '角色顶栏翻页缺少重叠，无法确认没有漏读。'}
-        if($previous-and$previous-ceq($pageIds-join',')){throw '角色顶栏反复返回同一页，读取未完成。'}
-        $previous=$pageIds-join',';$lastSelected=''
+        return $true
     }
-    throw '角色翻页次数超过上限，读取未完成。'
+    return $false
+}
+function Invoke-RosterTraversal($Page){
+    $Page=Move-RosterGridToTop $Page;$previousIds=@();$moved=$false;$seenPositions=@{}
+    for($pageNumber=1;$pageNumber-le 100;$pageNumber++){
+        Check-Stop;$state.pages=$pageNumber;$ids=@();$items=@()
+        foreach($card in $Page.cards){
+            $item=Select-RosterGridCard $card
+            if($item.id-in$ids){throw '同一页有两张卡片读成同一角色，名单未应用。'}
+            $ids+=,$item.id;$items+=,$item
+        }
+        if($previousIds.Count-and-not(Test-RosterGridOverlap $previousIds $ids)){throw '相邻角色清单无法连续核对，可能漏读或重复，名单未应用。'}
+        foreach($id in $ids){
+            if($visited.ContainsKey($id)-and$id-notin$previousIds){throw '滚动后出现已离开的角色，名单未应用。'}
+        }
+        foreach($item in $items){Add-RosterCharacter $item}
+        $stablePage=Wait-RosterGridPage
+        if($seenPositions.ContainsKey($stablePage.signature)){throw '角色清单重复回到已读取位置，名单未应用。'}
+        $seenPositions[$stablePage.signature]=$true
+        $next=$stablePage
+        for($attempt=0;$attempt-lt 2;$attempt++){
+            Check-Stop;[RelicNative]::ScrollRosterGrid($window,-120);Start-Sleep -Milliseconds 400
+            $next=Wait-RosterGridPage
+            if($next.signature-cne$stablePage.signature){break}
+        }
+        if($next.signature-ceq$stablePage.signature){
+            if($next.thumb.Count-eq 2-and$next.thumb[1]-ge 920){return}
+            if(-not$moved-and$next.top-and$next.thumb.Count-eq 0-and$next.cards.Count-lt 20){return}
+            throw '角色清单未能继续滚动，且无法确认已到底部。'
+        }
+        if($next.thumb.Count-eq 2-and$stablePage.thumb.Count-eq 2-and$next.thumb[0]-lt$stablePage.thumb[0]-2){throw '角色清单滚动方向与预期不一致。'}
+        $moved=$true;$previousIds=$ids;$Page=$next
+    }
+    throw '角色清单滚动次数超过上限，名单未应用。'
 }
 try{
     [IO.Directory]::CreateDirectory($JobDirectory)|Out-Null;Save-RosterState 'starting' '正在连接游戏并读取账号角色…'
@@ -58,13 +72,9 @@ try{
     [RelicNative]::SetProcessDPIAware()|Out-Null;Initialize-MarkerOcr
     $window=[RelicNative]::FindGame();if($window.Width-ne 1920-or$window.Height-ne 1080){throw '角色读取需要 1920×1080 客户区。'}
     $data=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $base 'source/data.json'),$utf8));[RelicNative]::Activate($window)
-    $menu=Open-GameAccountMenu;$uid=$menu.accountUid
-    [RelicNative]::ClickVerifiedControl($window,$menu.rolePoint[0],$menu.rolePoint[1]);Start-Sleep -Milliseconds 800
-    $detail=Wait-RosterDetailPage;Check-Stop
-    [RelicNative]::ClickVerifiedControl($window,$detail.detailPoint[0],$detail.detailPoint[1]);Start-Sleep -Milliseconds 350
-    Invoke-RosterTraversal;Check-Stop
-    # Return to the menu and bind the completed scan to the same account again.
-    $after=Open-GameAccountMenu;if($after.accountUid-cne$uid){throw '读取期间账号发生变化，名单未应用。'}
+    $page=Open-OwnedRosterGrid;$uid=Read-RosterGridAccount
+    Invoke-RosterTraversal $page;Check-Stop
+    if((Read-RosterGridAccount)-cne$uid){throw '读取期间账号发生变化，名单未应用。'}
     $result=@{state='complete';complete=$true;source='game-character-ocr';accountUid=$uid;characters=$characters.ToArray();visitedCount=$visited.Count;pages=$state.pages;readAt=[DateTime]::UtcNow.ToString('o');digest=(Get-RosterDigest $uid $characters.ToArray())}
     Assert-AccountRoster $result $data|Out-Null;Save-AccountRoster $result;Save-RosterState 'complete' ('已读取已有五星 '+$characters.Count+' 位，筛选与强化均只按这些角色评分。')
 }catch{

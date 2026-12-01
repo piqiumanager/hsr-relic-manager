@@ -1,7 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');const code=fs.readFileSync(path.join(__dirname,'../source/numeric-ocr.js'),'utf8');
 const raw=()=>({mainstat:'HP',substats:[{key:'ATK'},{key:'SPD'},{key:'CRIT DMG'},{key:'DEF'}],preview_substats:[],numericImages:Array(6).fill('synthetic-pixels')});
 const strings=['+15','705','55','6','5.1%','16'];let checks=0;
-function context(factory,{fast=false}={}){let created=0,terminated=0,active=new Set();const ctx={structuredClone,AbortController,Tesseract:{createWorker:async()=>factory(++created,()=>terminated++)},setTimeout:(fn,ms)=>{const id=setTimeout(()=>{active.delete(id);fn();},fast?Math.min(ms,8):ms);active.add(id);return id;},clearTimeout:id=>{active.delete(id);clearTimeout(id);}};vm.createContext(ctx);vm.runInContext(code,ctx);return{ocr:ctx.NumericOcr,get created(){return created;},get terminated(){return terminated;},get timers(){return active.size;}};}
+function context(factory,{fast=false}={}){let created=0,terminated=0,active=new Set();const ctx={structuredClone,AbortController,Tesseract:{createWorker:async()=>factory(++created,()=>terminated++)},setTimeout:(fn,ms)=>{const id=setTimeout(()=>{active.delete(id);fn();},fast?Math.min(ms,8):ms);active.add(id);return id;},clearTimeout:id=>{active.delete(id);clearTimeout(id);}};vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(__dirname,'../source/fribbels-core.js'),'utf8'),ctx);vm.runInContext(code,ctx);return{ocr:ctx.NumericOcr,get created(){return created;},get terminated(){return terminated;},get timers(){return active.size;}};}
 function good(onTerminate,patch={}){let i=0,dead=false;return{setParameters:async()=>{},recognize:async()=>{assert.equal(dead,false,'A terminated worker must never be reused');return{data:{text:strings[i++%6],confidence:90}};},terminate:async()=>{dead=true;onTerminate();},...patch};}
 async function correct(c){const r=await c.ocr.resolve(raw());assert.equal(r.level,15);assert.equal(r.mainstat_value,705);assert.deepEqual(Array.from(r.substats,s=>s.value),[55,6,5.1,16]);assert.equal(c.timers,0);checks+=4;}
 (async()=>{
@@ -16,5 +16,16 @@ async function correct(c){const r=await c.ocr.resolve(raw());assert.equal(r.leve
  c=context((n,t)=>good(t,n===1?{setParameters:async()=>{throw Error('bad initialization');}}:{}));await assert.rejects(c.ocr.resolve(raw()),e=>e.fatal===true);assert.equal(c.terminated,1);checks+=2;await correct(c);
  c=context((n,t)=>good(t,n===1?{setParameters:async()=>new Promise(()=>{})}:{}),{fast:true});await assert.rejects(c.ocr.resolve(raw()),e=>e.fatal===true);assert.equal(c.terminated,1,'A worker stuck during parameter setup must be terminated');checks+=2;await correct(c);
  const aborted=new AbortController();aborted.abort();c=context((n,t)=>good(t));await assert.rejects(c.ocr.resolve(raw(),{signal:aborted.signal}),e=>e.cancelled===true);assert.equal(c.created,0);checks+=2;
+ const fallbackInput={...raw(),slot:'Head',numericImages:['weak-level','wrong-main','atk','spd','crit','def'],numericFallbacks:{level:'clear-level',main:['gold-one','gold-two']}};
+ const samples={'weak-level':['+15',46],'clear-level':['+15',80],'wrong-main':['795',78],'gold-one':['705',94],'gold-two':['705',95],atk:['55',91],spd:['6',96],crit:['5.1%',96],def:['16',96]};
+ const fromSamples=()=>context((n,t)=>good(t,{recognize:async key=>{const [text,confidence]=samples[key];return {data:{text,confidence}};}}));
+ const recovered=await fromSamples().ocr.resolve(fallbackInput);assert.equal(recovered.mainstat_value,705);assert.equal(recovered.level,15);assert.equal(recovered.numericFallbacks,undefined);checks+=3;
+ samples['clear-level']=['+12',90];await assert.rejects(fromSamples().ocr.resolve(fallbackInput),/可靠/);checks++;
+ samples['clear-level']=['+15',90];samples['gold-two']=['706',95];assert.equal((await fromSamples().ocr.resolve(fallbackInput)).mainstat_value,795,'A conflicting gold reading must not substitute a guessed valid value');checks++;
+ samples['gold-one']=['706',94];assert.equal((await fromSamples().ocr.resolve(fallbackInput)).mainstat_value,795,'Agreement alone is insufficient if the alternate main stat contradicts the game rules');checks++;
+ samples['white-one']=['705',96];samples['white-two']=['705',51];
+ const whiteInput={...fallbackInput,numericFallbacks:{...fallbackInput.numericFallbacks,main:['gold-one','gold-two','white-one','white-two']}};
+ assert.equal((await fromSamples().ocr.resolve(whiteInput)).mainstat_value,705,'Independent neutral masks can recover a confirmed value when warm masks disagree with the expected stat');checks++;
+ samples['white-one']=['705',52];assert.equal((await fromSamples().ocr.resolve(whiteInput)).mainstat_value,795,'Two low-confidence alternates cannot authorize a replacement by themselves');checks++;
  console.log(JSON.stringify({numericWorkerRecoveryChecks:checks,workerCrash:true,hungWorker:true,cancellation:true,lateInitialization:true,gameInput:0}));
 })().catch(e=>{console.error(e);process.exit(1)});

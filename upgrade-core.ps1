@@ -20,10 +20,13 @@ function Find-UpgradeControl($Lines,[string[]]$Texts,$Region,$Exclude=$null){
 }
 function Get-UpgradeProjection($Lines,[int]$Current,[int]$Target){
     if($Target-ne[Math]::Min(15,([Math]::Floor($Current/3)+1)*3)-or$Current-ge 15){throw '强化目标不是下一档 +3。'}
-    $text=Normalize-MarkerText (($Lines|ForEach-Object{$_.text})-join' ')
-    $levels=@([regex]::Matches($text,'(?<![0-9])\+([0-9]{1,2})(?![0-9.])')|ForEach-Object{[int]$_.Groups[1].Value})
-    if($levels-contains$Current-and$levels-contains$Target-and@($levels|Where-Object{$_-gt$Target-and$_-le 15}).Count-eq 0){return $true}
-    if($text-match('(?<![0-9])\+?'+$Current+'(?:→|➜|->|＞|>)+\+?'+$Target+'(?![0-9])')){return $true}
+    # OCR may drop the arrow or split the leading plus sign into a separate word.
+    $text=(($Lines|ForEach-Object{$_.text})-join' ').Normalize([Text.NormalizationForm]::FormKC)
+    $text=$text-replace '\+\s*','+'
+    $separator='(?:\s*(?:→|➜|->|>)\s*|\s*)'
+    $pair='^\s*\+'+$Current+$separator+'\+'+$Target+'\s*$'
+    $withArrow='^\s*\+?'+$Current+'\s*(?:→|➜|->|>)\s*\+?'+$Target+'\s*$'
+    if($text-match$pair-or$text-match$withArrow){return $true}
     throw ('无法核实预期等级 +'+$Current+' → +'+$Target+'，未执行强化。')
 }
 function Test-UpgradeMaterialCaption($Lines){

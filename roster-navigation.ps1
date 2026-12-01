@@ -76,13 +76,13 @@ function Wait-RosterDetailPage {
     }
     throw '角色详情页未能稳定识别，请查看本次角色读取记录。'
 }
-function Read-RosterCharacter {
+function Read-RosterCharacter($GridCard=$null) {
     $last=$null;$parseError=$null;$unknownSignature='';$unknownRepeats=0;$unknownObservation=$null;$unknownStable=$null
     for($retry=0;$retry-lt 12;$retry++){
         $strategy=[int][Math]::Floor($retry/2);$summaryMode=[int][Math]::Floor($strategy/2);$splitFields=($strategy%2-eq 1);Check-Stop;$frame=[RelicNative]::Capture($window)
         try{
-            $detail=Read-RosterDetailFrame $frame
-            if($detail.valid){$lines=Read-RosterRegion $frame @{x=1480;y=112;width=410;height=180} 'summary' $summaryMode -SplitFields:$splitFields}else{$lines=$null;$last=$null}
+            if($GridCard){$valid=[RelicNative]::RosterGridCardSelected($frame,$GridCard.x,$GridCard.bottom)}else{$valid=(Read-RosterDetailFrame $frame).valid}
+            if($valid){$lines=Read-RosterRegion $frame @{x=1480;y=112;width=410;height=180} 'summary' $summaryMode -SplitFields:$splitFields}else{$lines=$null;$last=$null}
         }finally{$frame.Dispose()}
         if(-not$lines){$unknownRepeats=0;$unknownSignature='';Start-Sleep -Milliseconds 250;continue}
         try{$item=ConvertFrom-RosterSummary $lines $data}catch{
@@ -97,6 +97,11 @@ function Read-RosterCharacter {
         Start-Sleep -Milliseconds 200
     }
     if(-not$unknownStable){if(-not$lines){throw '切换角色后页面未能稳定识别，读取未完成。'};if($parseError){throw $parseError};throw '角色名称或等级持续变化，未得到稳定结果。'}
+    if($GridCard){return Read-RosterGridProtagonist $GridCard $unknownStable}
+    return Read-RosterProtagonistIntro $unknownStable $parseError
+}
+function Read-RosterProtagonistIntro($Summary,$ParseError){
+    $unknownStable=$Summary
     $lines=$unknownStable.lines;$unknownObservation=$unknownStable.observed
     # The protagonist can have a custom nickname. Confirm its information text; never guess by name/path.
     Check-Stop;[RelicNative]::ClickVerifiedControl($window,243,623);Start-Sleep -Milliseconds 350
@@ -113,7 +118,8 @@ function Read-RosterCharacter {
         }
     }finally{Check-Stop;[RelicNative]::ClickVerifiedControl($window,243,155);Start-Sleep -Milliseconds 350}
     if($confirmed){return ConvertFrom-RosterSummary $lines $data $true}
-    if($parseError){throw $parseError};throw '角色名称或等级持续变化，未得到稳定结果。'
+    if($ParseError){throw $ParseError}
+    throw '无法通过简介确认该角色为开拓者，名单未应用。'
 }
 function Select-RosterAvatar([int]$X){
     Check-Stop;if($X-lt 470-or$X-gt 1440){throw '头像位置超出角色顶栏。'}
@@ -129,4 +135,150 @@ function Get-RosterSlots {
         Start-Sleep -Milliseconds 250
     }
     throw '角色顶栏或详情菜单未能稳定识别，读取未完成。'
+}
+
+function ConvertTo-RosterGridPage($Positions,$Thumb){
+    if($Positions.Count-lt 2-or$Positions.Count-gt 40-or$Positions.Count%2-ne 0){return $null}
+    $cards=New-Object 'Collections.Generic.List[object]'
+    for($i=0;$i-lt$Positions.Count;$i+=2){
+        $cards.Add(@{x=[int]$Positions[$i];bottom=[int]$Positions[$i+1]})
+    }
+    $rows=New-Object 'Collections.Generic.List[object]'
+    foreach($card in ($cards|Sort-Object {$_.bottom})){
+        if($rows.Count-eq 0-or$card.bottom-$rows[$rows.Count-1].y-gt 7){
+            $rows.Add(@{y=$card.bottom;cards=(New-Object 'Collections.Generic.List[object]')})
+        }
+        $rows[$rows.Count-1].cards.Add($card)
+    }
+    if($rows.Count-gt 5){return $null}
+    $ordered=@()
+    for($i=0;$i-lt$rows.Count;$i++){
+        $row=$rows[$i];$rowCards=@($row.cards|Sort-Object {$_.x})
+        if($rowCards.Count-gt 4-or($i-lt$rows.Count-1-and$rowCards.Count-ne 4)){return $null}
+        if($i-gt 0-and[Math]::Abs($row.y-$rows[$i-1].y-158)-gt 9){return $null}
+        $columns=@(96,230,365,499)
+        for($j=0;$j-lt$rowCards.Count;$j++){if($rowCards[$j].x-ne$columns[$j]){return $null}}
+        $ordered+=$rowCards
+    }
+    $firstRowAtTop=[Math]::Abs($rows[0].y-262)-le 10
+    return @{cards=$ordered;thumb=@($Thumb);top=($firstRowAtTop-and($Thumb.Count-eq 0-or$Thumb[0]-le 148))}
+}
+function Read-RosterGridFrame($Frame){
+    $positions=@([RelicNative]::RosterGridCards($Frame));if($positions.Count-eq 0){return $null}
+    $page=ConvertTo-RosterGridPage $positions @([RelicNative]::RosterGridThumb($Frame));if(-not$page){return $null}
+    foreach($mode in @(0,1,2)){
+        $lines=Read-RosterMappedRegion $Frame @{x=165;y=52;width=280;height=66} ('grid-title-'+$mode) $mode
+        $text=Normalize-RosterText (($lines|ForEach-Object{$_.text})-join'')
+        if($text-match'角色列表|角色清[单單]'){
+            $signatures=foreach($card in $page.cards){[RelicNative]::RosterGridPortraitSignature($Frame,$card.x,$card.bottom)}
+            $page.signature=(@($page.thumb)+@($page.cards|ForEach-Object{$_.bottom})+@($signatures))-join':'
+            $page.title=$text;return $page
+        }
+    }
+    return $null
+}
+function Wait-RosterGridPage {
+    for($attempt=0;$attempt-lt 6;$attempt++){
+        Check-Stop;$frame=[RelicNative]::Capture($window)
+        try{$page=Read-RosterGridFrame $frame;if($page){return $page};if($attempt-eq 5){$frame.Save((Join-Path $JobDirectory 'roster-grid-unrecognized.png'),[Drawing.Imaging.ImageFormat]::Png)}}finally{$frame.Dispose()}
+        Start-Sleep -Milliseconds 280
+    }
+    throw '未确认左下角打开的角色清单，读取已停止。'
+}
+function Test-RosterOverviewEntry($Frame){
+    if(-not[RelicNative]::HasRosterOverviewButton($Frame)){return $false}
+    foreach($mode in @(0,1)){
+        $lines=Read-RosterMappedRegion $Frame @{x=95;y=33;width=220;height=36} ('detail-title-'+$mode) $mode
+        if((Normalize-RosterText (($lines|ForEach-Object{$_.text})-join''))-match'角色详情'){return $true}
+    }
+    $detail=Read-RosterDetailFrame $Frame
+    return ($detail.valid-or$detail.anchorCount-ge 4)
+}
+function Open-RosterGridFromDetail {
+    for($attempt=0;$attempt-lt 6;$attempt++){
+        Check-Stop;$frame=[RelicNative]::Capture($window)
+        try{
+            $grid=Read-RosterGridFrame $frame;if($grid){return $grid}
+            $ready=Test-RosterOverviewEntry $frame
+        }finally{$frame.Dispose()}
+        if($ready){
+            Check-Stop;[RelicNative]::ClickVerifiedControl($window,65,1006);Start-Sleep -Milliseconds 350
+            return Wait-RosterGridPage
+        }
+        Start-Sleep -Milliseconds 250
+    }
+    throw '未识别到角色详情左下角的四格按钮。'
+}
+function Read-RosterGridAccount {
+    $uid=$null
+    for($attempt=0;$attempt-lt 6;$attempt++){
+        Check-Stop;$frame=[RelicNative]::Capture($window)
+        try{
+            if(-not(Read-RosterGridFrame $frame)){throw '核对账号时角色清单已关闭。'}
+            try{$current=Read-RosterFooterUid $frame}catch{$current=$null}
+            if($current-and$uid-ceq$current){return $current};$uid=$current
+        }finally{$frame.Dispose()}
+        Start-Sleep -Milliseconds 200
+    }
+    throw '角色清单左下角 UID 未能稳定读取，名单未应用。'
+}
+function Read-RosterGridProtagonist($Selected,$Summary){
+    Check-Stop
+    $frame=[RelicNative]::Capture($window)
+    try{
+        $prior=Read-RosterGridFrame $frame
+        if(-not$prior-or-not[RelicNative]::RosterGridCardSelected($frame,$Selected.x,$Selected.bottom)){
+            throw '核对开拓者时，原角色卡片已不在当前清单。'
+        }
+    }finally{$frame.Dispose()}
+    Check-Stop;[RelicNative]::TapNavigation($window,'Escape');Start-Sleep -Milliseconds 350
+    $frame=[RelicNative]::Capture($window)
+    try{
+        if(-not(Test-RosterOverviewEntry $frame)){throw '退出角色清单后未确认角色详情，名单未应用。'}
+        $lines=Read-RosterRegion $frame @{x=1480;y=112;width=410;height=180} 'summary' $Summary.mode -SplitFields:$Summary.split
+        $detail=Get-RosterSummaryObservation $lines
+        if($detail.name-cne$Summary.observed.name-or$detail.path-cne$Summary.observed.path-or$detail.level-ne$Summary.observed.level){
+            throw '角色清单与详情页显示的角色不同，名单未应用。'
+        }
+    }finally{$frame.Dispose()}
+    $item=Read-RosterProtagonistIntro $Summary $null
+    $restored=Open-RosterGridFromDetail
+    if($restored.signature-cne$prior.signature){throw '核对开拓者后未恢复原角色清单位置，名单未应用。'}
+    return $item
+}
+function Select-RosterGridCard($Card){
+    Check-Stop
+    $frame=[RelicNative]::Capture($window)
+    try{
+        $page=Read-RosterGridFrame $frame
+        $matches=if($page){@($page.cards|Where-Object{$_.x-eq$Card.x-and[Math]::Abs($_.bottom-$Card.bottom)-le 7})}
+        if(@($matches|Where-Object{$_}).Count-ne 1){throw '点击前角色卡片位置已变化，读取已停止。'}
+    }finally{$frame.Dispose()}
+    Check-Stop
+    [RelicNative]::ClickVerifiedControl($window,$Card.x,($Card.bottom-78))
+    [RelicNative]::HoverControl($window,640,940);Start-Sleep -Milliseconds 300
+    # Selection enlarges the white outline a few pixels. Re-locate the same row afterwards.
+    $frame=[RelicNative]::Capture($window)
+    try{
+        $positions=@([RelicNative]::RosterGridCards($frame));$selected=$null
+        for($i=0;$i-lt$positions.Count;$i+=2){
+            if($positions[$i]-eq$Card.x-and[Math]::Abs($positions[$i+1]-$Card.bottom)-le 7-and[RelicNative]::RosterGridCardSelected($frame,$Card.x,$positions[$i+1])){
+                $selected=@{x=$Card.x;bottom=$positions[$i+1]};break
+            }
+        }
+    }finally{$frame.Dispose()}
+    if(-not$selected){throw '点击后未确认正确角色卡片已选中，读取已停止。'}
+    return Read-RosterCharacter $selected
+}
+function Open-OwnedRosterGrid {
+    Check-Stop;$frame=[RelicNative]::Capture($window)
+    try{
+        $grid=Read-RosterGridFrame $frame;if($grid){return $grid}
+        $hasOverview=[RelicNative]::HasRosterOverviewButton($frame)
+    }finally{$frame.Dispose()}
+    if(-not$hasOverview){
+        $menu=Open-GameAccountMenu;Check-Stop
+        [RelicNative]::ClickVerifiedControl($window,$menu.rolePoint[0],$menu.rolePoint[1]);Start-Sleep -Milliseconds 650
+    }
+    return Open-RosterGridFromDetail
 }

@@ -13,7 +13,7 @@ dialog{border:1px solid #ffffffc9;border-radius:22px;box-shadow:0 20px 80px #244
 <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 2.8 7.2L22 12l-7.2 2.8L12 22l-2.8-7.2L2 12l7.2-2.8Z"/></symbol>
 <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
 <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 4v16h17M8 14v2m5-7v7m5-11v11"/></symbol>
-<symbol id="i-gear" viewBox="0 0 24 24"><path d="m9.4 4 .6-2h4l.6 2 2 .9 2-.5 2 3.4-1.4 1.6.0 2.2 1.6 1.4-1.9 3.5-2.1-.4-1.8 1.3-.6 2.7h-4l-.6-2.7-1.8-1.3-2.1.4-1.9-3.5 1.6-1.4.2-2.2L3.6 7.8l2-3.4 2 .5Z"/><circle cx="12" cy="11" r="3"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><path d="m9.4 4 .6-2h4l.6 2 2 .9 2-.5 2 3.4-1.4 1.6.1 2.2 1.6 1.4-1.9 3.5-2.1-.4-1.8 1.3-.6 2.7h-4l-.6-2.7-1.8-1.3-2.1.4-1.9-3.5 1.6-1.4.2-2.2L3.6 7.8l2-3.4 2 .5Z"/><circle cx="12" cy="11" r="3"/></symbol>
 <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m4 18 5-5 4 3 4-5 4 6"/></symbol>
 <symbol id="i-clean" viewBox="0 0 24 24"><path d="m14 3-6 9 5 4 7-8M8 12l-4 3-1 6 6-2 4-3M4 17l3 3M18 3v3m-1.5-1.5h3"/></symbol>
 <symbol id="i-gem" viewBox="0 0 24 24"><path d="m7 4-4 5 9 12 9-12-4-5ZM3 9h18M7 4l5 17 5-17"/></symbol>
@@ -23,7 +23,7 @@ dialog{border:1px solid #ffffffc9;border-radius:22px;box-shadow:0 20px 80px #244
 <div class="app">
 <aside class="sidebar"><div class="brand"><span class="brand-mark"><svg><use href="#i-star"/></svg></span><div class="brand-copy"><strong>绷铁遗器</strong><small>一键分解</small></div></div>
 <nav class="navbar" aria-label="主导航"><div class="nav-current" aria-current="page"><svg><use href="#i-grid"/></svg><span>遗器整理</span></div><button id="detailsBtn" disabled title="评分明细"><svg><use href="#i-chart"/></svg><span>评分明细</span></button><button id="rosterBtn" title="账号角色"><svg><use href="#i-star"/></svg><span>账号角色</span><small id="rosterCount" class="nav-count">未读取</small></button><button id="settingsBtn" title="设置"><svg><use href="#i-gear"/></svg><span>设置</span></button></nav>
-<div class="sidebar-bottom"><button id="importBtn" class="import-button" title="导入背包"><svg><use href="#i-import"/></svg><span>导入背包</span></button><input id="fileInput" type="file" accept=".json" hidden><button id="demoBtn" hidden>体验示例</button><small class="version">v1.6.0 · 测试版</small></div></aside>
+<div class="sidebar-bottom"><button id="importBtn" class="import-button" title="导入背包"><svg><use href="#i-import"/></svg><span>导入背包</span></button><input id="fileInput" type="file" accept=".json" hidden><button id="demoBtn" hidden>体验示例</button><small class="version">v1.6.1 · 测试版</small></div></aside>
 <section class="main"><header class="topbar"><div><span class="section-kicker">遗器管理</span><h1 id="taskTitle">遗器清理</h1></div><span class="resolution">1920 × 1080<span>简体中文</span></span></header>
 <main class="workspace"><div class="character-stage" aria-hidden="true"><div class="art-halo"></div><img id="characterBackground" alt=""><div class="art-shade"></div></div>
 <section class="control-pane"><div class="task-title"><h2>留下好胚子</h2><p>平均满级潜力 · 80 分</p></div>
@@ -1763,16 +1763,45 @@ globalThis.NumericOcr=(()=>{
   if(raw.numericImages.length!==2+raw.substats.length+(raw.preview_substats?.length||0))throw Error('属性数字区域不完整');
   const deadline=Date.now()+TIMEOUT,pending=worker();let w;
   try{w=await bounded(pending,deadline,signal);}catch(e){throw abandon(e,pending,w);}
-  const values=[];
-  for(const image of raw.numericImages){
+  async function read(image){
    let result;try{result=await bounded(w.recognize(image),deadline,signal);}catch(e){throw abandon(e,pending,w);}
    if(!result?.data||typeof result.data.text!=='string')throw abandon(Error('组件未返回有效识别结果'),pending,w);
    const text=result.data.text.replace(/\s/g,'');
-   if(!/^\+?\d+(?:\.\d+)?%?$/.test(text)||!Number.isFinite(result.data.confidence)||result.data.confidence<65)throw Error('属性数字无法可靠识别');
-   values.push(text);
+   const valid=/^\+?\d+(?:\.\d+)?%?$/.test(text);
+   return {text,valid,confident:valid&&Number.isFinite(result.data.confidence)&&result.data.confidence>=65};
+  }
+  const validLevel=reading=>reading.confident&&/^\+?\d{1,2}$/.test(reading.text)&&Number(reading.text)<=15;
+  const isValidMain=(reading,level)=>{
+   if(!reading.confident)return false;
+   const key=['HP','ATK','DEF'].includes(raw.mainstat)&&reading.text.endsWith('%')?raw.mainstat+'%':raw.mainstat;
+   const stats=globalThis.HSRCore;
+   const meta=stats?.MainStatsValues[key]?.[5];
+   if(!meta||!stats.PartsMainStats[raw.slot]?.includes(key))return false;
+   const flat=['HP','ATK','DEF','SPD'].includes(key);
+   if(flat===reading.text.endsWith('%'))return false;
+   const scale=flat?1:10,expected=Math.floor((meta.base+meta.increment*level)*scale+1e-5)/scale;
+   return Math.abs(Number(reading.text.replace('%',''))-expected)<=.011;
+  };
+  const values=[];
+  for(const [i,image] of raw.numericImages.entries()){
+   let value=await read(image);
+   if(i===0&&!validLevel(value)&&raw.numericFallbacks?.level){
+    const alternate=await read(raw.numericFallbacks.level);
+    if(validLevel(alternate)&&(!value.valid||Number(value.text)===Number(alternate.text)))value=alternate;
+   }
+   const mainFallbacks=raw.numericFallbacks?.main;
+   if(i===1&&[2,4].includes(mainFallbacks?.length)&&!isValidMain(value,Number(values[0]))){
+    for(let j=0;j<mainFallbacks.length;j+=2){
+     const first=await read(mainFallbacks[j]), second=await read(mainFallbacks[j+1]);
+     const confident=first.confident?first:second;
+     if(first.valid&&second.valid&&first.text===second.text&&isValidMain(confident,Number(values[0]))){value=confident;break;}
+    }
+   }
+   if(!value.confident||(i===0&&!validLevel(value)))throw Error('属性数字无法可靠识别');
+   values.push(value.text);
   }
   if(signal?.aborted)throw abandon(cancellation(),pending,w);
-  const r=structuredClone(raw);delete r.numericImages;r.level=Number(values[0].replace('+',''));r.mainstat_value=Number(values[1].replace('%',''));if(['HP','ATK','DEF'].includes(r.mainstat)&&values[1].endsWith('%'))r.mainstat+='%';
+  const r=structuredClone(raw);delete r.numericImages;delete r.numericFallbacks;r.level=Number(values[0].replace('+',''));r.mainstat_value=Number(values[1].replace('%',''));if(['HP','ATK','DEF'].includes(r.mainstat)&&values[1].endsWith('%'))r.mainstat+='%';
   if((r.mainstat==='SPD'&&values[1].endsWith('%'))||(r.mainstat!=='SPD'&&!['HP','ATK','DEF'].includes(r.mainstat)&&!values[1].endsWith('%')))throw Error('主属性百分比符号未确认');
   for(const [i,s]of [...r.substats,...r.preview_substats].entries()){const v=values[i+2];s.value=Number(v.replace('%',''));if(['HP','ATK','DEF'].includes(s.key)&&v.endsWith('%'))s.key+='%';if((s.key==='SPD'&&v.endsWith('%'))||(s.key!=='SPD'&&!['HP','ATK','DEF'].includes(s.key)&&!v.endsWith('%')))throw Error('百分比符号未确认');}
   return r;

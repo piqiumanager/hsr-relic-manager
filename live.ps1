@@ -8,7 +8,12 @@ function Read-Region($Bitmap,$Rect,[string]$Name){$b=[RelicNative]::Crop($Bitmap
 function Check-Inventory {
     Check-Stop;$b=[RelicNative]::Capture($window);try{$lines=Read-Region $b $layout.header 'header';$t=Normalize-MarkerText (($lines|ForEach-Object{$_.text})-join'');return ($t-match'背包'-and$t-notmatch'强化|详情|重掷')}finally{$b.Dispose()}
 }
-function Read-Selected($Bitmap,[int]$Index){
+function ConvertTo-OcrDataUrl($Bitmap){
+    $stream=New-Object IO.MemoryStream
+    try{$Bitmap.Save($stream,[Drawing.Imaging.ImageFormat]::Png);return 'data:image/png;base64,'+[Convert]::ToBase64String($stream.ToArray())}
+    finally{$stream.Dispose()}
+}
+function Read-Selected($Bitmap,[int]$Index,[ValidateRange(0,3)][int]$NumericMode=0){
     $banner=[RelicNative]::Crop($Bitmap,1405,192,440,165);try{if(-not[RelicNative]::FiveStarPanel($banner)){throw '当前遗器未确认为五星。'}}finally{$banner.Dispose()}
     $panel=Read-Region $Bitmap $layout.panel 'panel';$subs=Read-Region $Bitmap $layout.substats 'subs'
     $mainLines=Read-Region $Bitmap @{x=1435;y=373;width=415;height=60} 'main-label'
@@ -20,9 +25,30 @@ function Read-Selected($Bitmap,[int]$Index){
     $detail=[RelicNative]::Crop($Bitmap,$layout.panel.x,$layout.panel.y,$layout.panel.width,$layout.panel.height);try{$equipped=[RelicNative]::EquippedFooterState($detail);if($equipped-ne 0){$raw.location=if($equipped-eq 1){'live-equipped'}else{'live-protected-footer'}}}finally{$detail.Dispose()}
     $numericRects=@(@{x=1405;y=310;width=170;height=50;threshold=210},@{x=1765;y=397;width=90;height=45;threshold=140})
     foreach($n in 0..($raw.substats.Count+$raw.preview_substats.Count-1)){$numericRects+=@{x=1735;y=433+$n*38;width=128;height=36;threshold=$(if($n-ge$raw.substats.Count){-1}else{165})}}
-    $images=@();foreach($r in $numericRects){$crop=[RelicNative]::Crop($Bitmap,$r.x,$r.y,$r.width,$r.height);try{$mask=[RelicNative]::NumericOcrImage($crop,$r.threshold);try{$stream=New-Object IO.MemoryStream;try{$mask.Save($stream,[Drawing.Imaging.ImageFormat]::Png);$images+=('data:image/png;base64,'+[Convert]::ToBase64String($stream.ToArray()))}finally{$stream.Dispose()}}finally{$mask.Dispose()}}finally{$crop.Dispose()}}
+    $images=@();$fallbacks=@{level=$null;main=@()}
+    for($i=0;$i-lt$numericRects.Count;$i++){
+        $r=$numericRects[$i];$crop=[RelicNative]::Crop($Bitmap,$r.x,$r.y,$r.width,$r.height)
+        try{
+            if($i-ge 2-and$r.threshold-ge 0-and$NumericMode-eq 3){$mask=[RelicNative]::MainStatOcrImage($crop,170,25,$false)}
+            else{
+                $threshold=$r.threshold
+                if($i-ge 2-and$threshold-ge 0){if($NumericMode-eq 1){$threshold=195}elseif($NumericMode-eq 2){$threshold=135}}
+                $mask=[RelicNative]::NumericOcrImage($crop,$threshold)
+            }
+            try{$images+=ConvertTo-OcrDataUrl $mask}finally{$mask.Dispose()}
+            if($i-eq 0){
+                $alternate=[RelicNative]::NumericOcrImage($crop,180);try{$fallbacks.level=ConvertTo-OcrDataUrl $alternate}finally{$alternate.Dispose()}
+            }elseif($i-eq 1){
+                foreach($maskRule in @(@(170,25,$true),@(190,35,$true),@(155,25,$false),@(200,20,$false))){
+                    $alternate=[RelicNative]::MainStatOcrImage($crop,$maskRule[0],$maskRule[1],$maskRule[2]);try{$fallbacks.main+=ConvertTo-OcrDataUrl $alternate}finally{$alternate.Dispose()}
+                }
+            }
+        }finally{$crop.Dispose()}
+    }
     $raw.numericImages=$images
-    $sha=[Security.Cryptography.SHA256]::Create();try{$raw.numericFingerprint=[BitConverter]::ToString($sha.ComputeHash($utf8.GetBytes(($images-join''))))}finally{$sha.Dispose()}
+    $raw.numericFallbacks=$fallbacks
+    $raw.numericMode=$NumericMode
+    $sha=[Security.Cryptography.SHA256]::Create();try{$raw.numericFingerprint=[BitConverter]::ToString($sha.ComputeHash($utf8.GetBytes((($images+@($fallbacks.level)+$fallbacks.main)-join''))))}finally{$sha.Dispose()}
     $lock=[RelicNative]::Crop($Bitmap,$layout.unlockRect.x,$layout.unlockRect.y,$layout.unlockRect.width,$layout.unlockRect.height)
     $trash=[RelicNative]::Crop($Bitmap,$layout.discardRect.x,$layout.discardRect.y,$layout.discardRect.width,$layout.discardRect.height)
     try{$lockState=[RelicNative]::LockState($lock);$raw.lock=if($lockState-eq 0){$false}elseif($lockState-eq 1){$true}else{$null};$raw.discard=([RelicNative]::RedPixels($trash)-ge 7)}finally{$lock.Dispose();$trash.Dispose()}
@@ -55,7 +81,7 @@ function Unlock-LiveRelic($Expected,$Decision,[string]$Purpose,$Record=$null){
     Check-Stop;[RelicNative]::ClickVerifiedControl($window,($layout.unlockRect.x+[int]($layout.unlockRect.width/2)),($layout.unlockRect.y+[int]($layout.unlockRect.height/2)));[RelicNative]::HoverControl($window,1330,110)
     Check-Stop;if(-not(Check-Inventory)){throw '解锁后已离开背包。'}
     $frame=[RelicNative]::Capture($window)
-    try{Save-LiveEvidence $frame 'unlocked';$same=Read-Selected $frame $state.scanned
+    try{Save-LiveEvidence $frame 'unlocked';$same=Read-Selected $frame $state.scanned ([int]$Expected.numericMode)
       if($same.lock-ne$false-or$same.discard-ne$false-or$same.location-cne''){throw '未确认解锁状态，已停止，不重复点击。'}
       $verified=Ask-LiveScore $same $(if($Purpose-eq'enhance'){'verify-upgrade-unlocked'}else{'verify-unlocked'})
       if($verified.action-ne$Purpose-or$verified.verified-ne$true-or-not(Test-LiveIdentity $verified.observation $Expected)-or($Purpose-eq'enhance'-and$verified.targetLevel-ne$Decision.targetLevel)){throw '解锁后属性或评分核验不通过，已停止。'}
@@ -68,7 +94,7 @@ function Mark-LiveRelic($Observation,$Expected,$Record=$null){
     if($null-eq$Expected.level-or$Expected.level-lt 0-or$Expected.level-gt 15){throw '遗器等级不明，不参与标记。'}
     $script:state.attempted++;Check-Stop;if(-not(Check-Inventory)){throw '已离开遗器背包。'}
     $before=[RelicNative]::Capture($window)
-    try{Save-LiveEvidence $before 'before';$same=Read-Selected $before $state.scanned
+    try{Save-LiveEvidence $before 'before';$same=Read-Selected $before $state.scanned ([int]$Expected.numericMode)
       if($null-eq$same.lock-or$same.lock-ne$Expected.lock-or$same.discard-ne$false-or$same.location-cne''){throw '标记前保护状态改变。'}
       $verified=Ask-LiveScore $same 'verify-before'
       if($verified.action-ne'markDiscard'-or$verified.verified-ne$true-or-not(Test-LiveIdentity $verified.observation $Expected)){throw '标记前遗器身份或属性改变。'}
@@ -80,7 +106,7 @@ function Mark-LiveRelic($Observation,$Expected,$Record=$null){
       Check-Stop
       [RelicNative]::ClickDiscard($window,$layout.discardPoint[0],$layout.discardPoint[1]);[RelicNative]::HoverControl($window,1330,110)
       $after=[RelicNative]::Capture($window)
-      try{Save-LiveEvidence $after 'marked';$same=Read-Selected $after $state.scanned;$icon=[RelicNative]::Crop($after,$layout.discardRect.x,$layout.discardRect.y,$layout.discardRect.width,$layout.discardRect.height)
+      try{Save-LiveEvidence $after 'marked';$same=Read-Selected $after $state.scanned ([int]$Expected.numericMode);$icon=[RelicNative]::Crop($after,$layout.discardRect.x,$layout.discardRect.y,$layout.discardRect.width,$layout.discardRect.height)
         try{if($same.lock-ne$false-or$same.discard-ne$true-or$same.location-cne''-or-not(Test-MarkedVisual $icon $reference)){throw '未确认弃置状态，已停止，不重复点击。'}}finally{$icon.Dispose()}
         $verified=Ask-LiveScore $same 'verify-after'
         if($verified.verified-ne$true-or-not(Test-LiveIdentity $verified.observation $Expected)){throw '弃置后属性核验不通过，已停止，不重复点击。'}
@@ -92,6 +118,20 @@ function Save-Snapshot {
     if($null-eq$script:records){return};$snapshot=@{source='当前游戏画面';characters=@($plan.characters);relics=$script:records.ToArray();metadata=@{partial=($state.scanned-lt$state.inventoryCount-or$script:records.Count-lt$state.inventoryCount-or$state.unrecognized-gt 0-or$state.pending-gt 0);upgradeRequested=($plan.upgrade-eq$true);pending=[int]$state.pending;screenRead=$true;inventoryCount=$state.inventoryCount;unrecognized=$state.unrecognized}}
     [IO.File]::WriteAllText((Join-Path $JobDirectory 'snapshot.json'),(ConvertTo-Json $snapshot -Depth 30 -Compress),$utf8)
 }
+function Read-AfterEnhancement($Expected,[int]$Target){
+    $lastError='强化后属性未能确认。'
+    foreach($mode in @(0,1,2,3)){
+        Check-Stop
+        if(-not(Check-Inventory)){throw '强化后未回到背包。'}
+        $frame=[RelicNative]::Capture($window)
+        try{$fresh=Read-Selected $frame $state.scanned $mode}finally{$frame.Dispose()}
+        $answer=Ask-LiveScore $fresh 'upgrade-after'
+        if($answer.verified-ne$true){$lastError='强化后识别未通过：'+$answer.reason;continue}
+        try{Assert-LiveAdvance $Expected $answer.observation $Target|Out-Null}catch{$lastError=$_.Exception.Message;continue}
+        return $answer
+    }
+    throw $lastError
+}
 function Upgrade-LiveRelic($Initial,[int]$RecordIndex){
     $answer=$Initial
     for($step=0;$step-lt 6;$step++){
@@ -102,7 +142,7 @@ function Upgrade-LiveRelic($Initial,[int]$RecordIndex){
       $expected=$answer.observation;$target=[int]$answer.targetLevel
       if(-not(Check-Inventory)){throw '强化前已离开背包。'}
       $frame=[RelicNative]::Capture($window)
-      try{$fresh=Read-Selected $frame $state.scanned}finally{$frame.Dispose()}
+      try{$fresh=Read-Selected $frame $state.scanned ([int]$expected.numericMode)}finally{$frame.Dispose()}
       $verified=Ask-LiveScore $fresh 'verify-upgrade'
       if($verified.action-ne'enhance'-or$verified.targetLevel-ne$target-or-not(Test-LiveIdentity $verified.observation $expected)){throw '强化前遗器属性或评分改变。'}
       if($verified.observation.lock-eq$true){$verified=Unlock-LiveRelic $verified.observation $verified 'enhance' $script:records[$RecordIndex];$script:records[$RecordIndex]=$verified.raw}
@@ -111,12 +151,7 @@ function Upgrade-LiveRelic($Initial,[int]$RecordIndex){
       $level=@{enhance=[int]$expected.level}
       Prepare-Enhancement $null $level $target $active
       Check-Stop;Confirm-Enhancement $level $target
-      if(-not(Check-Inventory)){throw '强化后未回到背包。'}
-      $frame=[RelicNative]::Capture($window)
-      try{$fresh=Read-Selected $frame $state.scanned}finally{$frame.Dispose()}
-      $answer=Ask-LiveScore $fresh 'upgrade-after';$script:state.lastDecision=$answer.reason
-      if($answer.verified-ne$true){throw ('强化后识别未通过：'+$answer.reason)}
-      Assert-LiveAdvance $expected $answer.observation $target|Out-Null
+      $answer=Read-AfterEnhancement $expected $target;$script:state.lastDecision=$answer.reason
       $script:state.confirmedSteps++;$script:records[$RecordIndex]=$answer.raw
       [IO.File]::AppendAllText((Join-Path $JobDirectory 'enhancements.jsonl'),(ConvertTo-Json @{index=$state.scanned;from=$expected.level;to=$target;observation=$answer.observation;action=$answer.action} -Depth 15 -Compress)+"`n",$utf8)
       Save-Snapshot;Save-State 'running' ('已核实强化至 +'+$target+'，平均潜力 '+[Math]::Round($answer.averagePotential,1)+'，当前分 '+[Math]::Round($answer.currentScore,1)+'。')

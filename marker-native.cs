@@ -67,6 +67,21 @@ public static class RelicNative {
       var output=new Bitmap(b.Width*3+60,b.Height*3+60,PixelFormat.Format32bppArgb);using(var g=Graphics.FromImage(output)){g.Clear(Color.White);g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;g.DrawImage(mask,new Rectangle(30,30,b.Width*3,b.Height*3));}return output;
     }
   }
+  public static Bitmap MainStatOcrImage(Bitmap crop,int minLight,int colorGap,bool warm) {
+    const int scale=2,padding=20;
+    var output=new Bitmap(crop.Width*scale+padding*2,crop.Height*scale+padding*2,PixelFormat.Format32bppArgb);
+    using(var g=Graphics.FromImage(output)) {
+      g.Clear(Color.White);
+      for(int y=0;y<crop.Height;y++)for(int x=0;x<crop.Width;x++) {
+        var p=crop.GetPixel(x,y);
+        int high=Math.Max(p.R,Math.Max(p.G,p.B)),low=Math.Min(p.R,Math.Min(p.G,p.B));
+        bool foreground=warm?p.R>=minLight&&p.R-p.G>=colorGap&&p.G-p.B>=colorGap:low>=minLight&&high-low<=colorGap;
+        if(foreground)
+          g.FillRectangle(Brushes.Black,padding+x*scale,padding+y*scale,scale,scale);
+      }
+    }
+    return output;
+  }
   public static Bitmap UidDigitsImage(Bitmap frame,int spread) {
     if(frame.Width!=1920||frame.Height!=1080||(spread!=10&&spread!=20))throw new Exception("UID 数字区域参数不符合固定布局。");
     using(var footer=Crop(frame,20,1028,365,48))using(var enlarged=new Bitmap(730,96,PixelFormat.Format32bppArgb)) {
@@ -170,6 +185,73 @@ public static class RelicNative {
     if(released!=1)throw new Exception("角色顶栏拖动未释放。");Guard(w);
   }
   static double RosterLight(Bitmap b,int x,int y){var p=b.GetPixel(x,y);return (p.R*3+p.G*6+p.B)/10.0;}
+  public static bool HasRosterOverviewButton(Bitmap frame) {
+    if(frame.Width!=1920||frame.Height!=1080)return false;
+    // The detail page's 48px circular button contains three dark tiles and a pale top-right tile.
+    int[,] dark={{58,999},{57,1011},{70,1011},{61,1002},{73,1015}};
+    int[,] light={{64,998},{64,1011},{59,1005},{72,1006},{71,999},{65,987},{82,1006},{65,1023},{47,1006}};
+    for(int i=0;i<dark.GetLength(0);i++)if(RosterLight(frame,dark[i,0],dark[i,1])>85)return false;
+    for(int i=0;i<light.GetLength(0);i++)if(RosterLight(frame,light[i,0],light[i,1])<170)return false;
+    return true;
+  }
+  public static int[] RosterGridCards(Bitmap frame) {
+    if(frame.Width!=1920||frame.Height!=1080)return new int[0];
+    var result=new List<int>();
+    foreach(int x in new int[]{96,230,365,499}) {
+      int last=-1;
+      for(int y=247;y<=930;y++) {
+        int line=0,band=0;
+        for(int dx=-44;dx<=44;dx+=4) {
+          var p=frame.GetPixel(x+dx,y);
+          var top=frame.GetPixel(x+dx,y-5);
+          if(top.R<105&&top.G<105&&top.B<110)band++;
+          bool gold=p.R>=155&&p.G>=116&&p.R>=p.G+15&&p.G>=p.B+22;
+          bool violet=p.R>=115&&p.B>=153&&p.R>=p.G+23&&p.B>=p.R+30;
+          bool selection=p.R>=228&&p.G>=228&&p.B>=228;
+          if(gold||violet||selection)line++;
+        }
+        if(band<16||line<18)continue;
+        if(last>=0&&y-last<=6)continue;
+        result.Add(x);result.Add(y);last=y;
+      }
+    }
+    return result.ToArray();
+  }
+  public static bool RosterGridCardSelected(Bitmap frame,int x,int bottom) {
+    if(frame.Width!=1920||frame.Height!=1080||x<70||x>520||bottom<247||bottom>930)return false;
+    int white=0;
+    for(int dx=-38;dx<=38;dx+=4) {
+      var p=frame.GetPixel(x+dx,bottom+1);
+      if(p.R>218&&p.G>218&&p.B>218)white++;
+    }
+    return white>=15;
+  }
+  public static string RosterGridPortraitSignature(Bitmap frame,int x,int bottom) {
+    if(frame.Width!=1920||frame.Height!=1080||x<70||x>520||bottom<247||bottom>930)return "";
+    var signature=new System.Text.StringBuilder();
+    for(int y=bottom-105;y<bottom-35;y+=14)for(int col=x-34;col<=x+34;col+=17){
+      var p=frame.GetPixel(col,y);
+      signature.Append((char)('A'+p.R/64)).Append((char)('A'+p.G/64)).Append((char)('A'+p.B/64));
+    }
+    return signature.ToString();
+  }
+  public static int[] RosterGridThumb(Bitmap frame) {
+    if(frame.Width!=1920||frame.Height!=1080)return new int[0];
+    int bestStart=0,bestLength=0;
+    for(int x=568;x<=584;x++){
+      int start=0,length=0;
+      for(int y=110;y<=945;y++){
+        var p=frame.GetPixel(x,y);int hi=Math.Max(p.R,Math.Max(p.G,p.B)),lo=Math.Min(p.R,Math.Min(p.G,p.B));
+        if(lo>=155&&hi-lo<=45){if(length==0)start=y;length++;if(length>bestLength){bestLength=length;bestStart=start;}}
+        else length=0;
+      }
+    }
+    return bestLength>=30?new int[]{bestStart,bestStart+bestLength-1}:new int[0];
+  }
+  public static void ScrollRosterGrid(RelicWindow w,int delta) {
+    if(delta!=120&&delta!=-120&&delta!=12000)throw new Exception("角色清单滚动幅度无效。");
+    SendMouse(w,497,815,0x0800,unchecked((uint)delta));
+  }
   public static int[] RosterAvatarSlots(Bitmap b){
     if(b.Width!=1920||b.Height!=1080)throw new Exception("角色顶栏分辨率不符合 1920×1080。");
     var peaks=new List<Tuple<int,double>>();

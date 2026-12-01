@@ -7,6 +7,12 @@ $c=Find-UpgradeControl @($line) @('自动置入') $region;Assert ($c.cx-eq 1680)
 Assert (Test-UpgradeMaterialCaption @(@{text='4星及以下'})) 'Four-star caption recognized'
 Assert (-not(Test-UpgradeMaterialCaption @(@{text='5星及以下'}))) 'Five-star caption rejected'
 Assert (Get-UpgradeProjection @(@{text='+0 → +3'}) 0 3) 'Exact +3 projected'
+Assert (Get-UpgradeProjection @(@{text='+ 0 + 3'}) 0 3) 'OCR can omit the arrow without losing the two explicit levels'
+Assert (Get-UpgradeProjection @(@{text='+ 9'},@{text='+ 12'}) 9 12) 'Separate lines with spaced plus signs retain the next node'
+foreach($text in @('+3 +0','+0 +3 +15','+0.9 +3','+0 +30','+0 +6')){
+    $bad=$false;try{Get-UpgradeProjection @(@{text=$text}) 0 3}catch{$bad=$true};Assert $bad ('Ambiguous or wrong level rejected: '+$text)
+}
+$comma=Get-StatObservation '攻 击 力 12 ， 9 ％';Assert ($comma.stat-eq'ATK%'-and$comma.value-eq 12.9) 'OCR decimal comma retains the exact percentage and type'
 $bad=$false;try{Get-UpgradeProjection @(@{text='+0 → +15'}) 0 3}catch{$bad=$true};Assert $bad 'Full-level autofill rejected'
 $bad=$false;try{Get-UpgradeProjection @(@{text='+3'}) 0 3}catch{$bad=$true};Assert $bad 'Unverified current level rejected'
 $candidate=@{setId='117';part='Head';pieceName='先驱的绝热围壳';setName='死水深潜的先驱';main=@{stat='HP';value=112}}

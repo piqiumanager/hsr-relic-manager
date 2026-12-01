@@ -7,7 +7,7 @@ $script:MarkerStatNames = @{
     'Wind DMG Boost'='风属性伤害提高';'Quantum DMG Boost'='量子属性伤害提高';'Imaginary DMG Boost'='虚数属性伤害提高'
 }
 function Normalize-MarkerText([string]$Text) {
-    return $Text.Normalize([System.Text.NormalizationForm]::FormKC).Replace('％','%').Replace('。','.').Replace('，','.').Replace('·','.').Replace('＋','+').Replace('：',':') -replace '\s',''
+    return $Text.Normalize([System.Text.NormalizationForm]::FormKC).Replace('％','%').Replace('。','.').Replace(',','.').Replace('·','.').Replace('＋','+').Replace('：',':') -replace '\s',''
 }
 function Get-DisplayValue([string]$Stat,[double]$Value) {
     if ($Stat -in @('HP','ATK','DEF','SPD')) { return [Math]::Floor($Value + 0.00001).ToString('0',[Globalization.CultureInfo]::InvariantCulture) }

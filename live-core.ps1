@@ -80,7 +80,7 @@ function Test-LiveIdentity($A,$B){
 function Assert-LiveObservation($Original,$Resolved){
     if(-not(Test-LiveIdentity $Resolved $Resolved)-or$Resolved.rarity-ne 5){throw '评分回包中的遗器属性不完整。'}
     foreach($key in @('set_id','slot','pieceName')){if([string]::IsNullOrWhiteSpace([string]$Original.$key)-or$Original.$key-cne$Resolved.$key){throw '评分回包不是当前选中的遗器。'}}
-    foreach($key in @('lock','discard','location','_uid')){if($Original.$key-cne$Resolved.$key){throw '评分回包的保护状态或遗器编号改变。'}}
+    foreach($key in @('lock','discard','location','_uid','numericMode')){if($Original.$key-cne$Resolved.$key){throw '评分回包的保护状态、遗器编号或识别方式改变。'}}
     if($Original.numericImages){
       if(-not$Original.numericFingerprint-or$Original.numericFingerprint-cne$Resolved.numericFingerprint){throw '评分回包的画面指纹不一致。'}
       if($Original.mainstat-cne$Resolved.mainstat-and-not($Original.mainstat-in @('HP','ATK','DEF')-and$Resolved.mainstat-ceq($Original.mainstat+'%')-and$Original.slot-notin @('Head','Hands'))){throw '评分回包的主属性类别改变。'}
