@@ -34,6 +34,12 @@ try{
  Assert ($page.top-and$page.cards.Count-eq 20) 'Five rows and four columns are read in screen order'
  Assert ($page.cards[0].x-eq 96-and$page.cards[4].bottom-eq 420) 'Positions map to each card row'
  Assert ([RelicNative]::RosterGridCardSelected($b,230,262)) 'White border confirms selection'
+ Assert ([RelicNative]::RosterGridCardRarity($b,96,262)-eq 5) 'The gold card can be filtered before selecting it'
+ $g.FillRectangle([Drawing.Brushes]::DimGray,170,177,120,43)
+ Assert ([RelicNative]::RosterGridCardRarity($b,230,262)-eq 0) 'A white highlight without evidence is not a five-star card'
+ $violet=New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(160,104,217))
+ try{$g.FillRectangle($violet,310,262,110,2)}finally{$violet.Dispose()}
+ Assert ([RelicNative]::RosterGridCardRarity($b,365,262)-eq 4) 'Purple rarity is identified before OCR'
  Assert (-not[RelicNative]::RosterGridCardSelected($b,96,262)) 'An unselected card cannot confirm selection'
  Assert (($thumb-join',')-ceq'128,307') 'Scrollbar thumb bounds are read independently'
  Assert (-not(ConvertTo-RosterGridPage @($positions|Select-Object -Skip 2) $thumb)) 'A missing card in a middle row invalidates the page'

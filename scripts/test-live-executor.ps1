@@ -4,6 +4,14 @@ Add-Type -AssemblyName System.Drawing
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System;using System.Drawing;
 public static class RelicNative {
+ public static string Screen,Keys="";
+ public static bool HasRosterOverviewButton(Bitmap b){return Screen=="detail";}
+ public static void TapNavigation(object w,string key){
+  Keys+=key+",";
+  if(key=="Escape"&&Screen=="grid")Screen="detail";
+  else if(key=="Escape"&&(Screen=="detail"||Screen=="phone"))Screen="main";
+  else if(key=="B"&&Screen=="main")Screen="bag";
+ }
  public static int Clicks,Unlocks;public static bool Marked,Locked,AcceptClick=true,AcceptUnlock=true;
  public static Bitmap Capture(object window){var b=new Bitmap(40,40);using(var g=Graphics.FromImage(b))g.Clear(Marked?Color.Red:Color.Gray);return b;}
  public static Bitmap Crop(Bitmap b,int x,int y,int width,int height){return (Bitmap)b.Clone();}
@@ -50,4 +58,16 @@ function Mark-LiveRelic($raw){$script:state.marked++;$script:applied++}
 $script:records=New-Object 'Collections.Generic.List[object]';$script:state=@{scanned=1;matched=0;marked=0;unrecognized=0;skipped=0};$script:applied=0;$PreviewOnly=$true
 Process-LiveRecord $template;Assert ($script:applied-eq 0-and$script:state.matched-eq 1) 'Preview cannot apply a discard decision'
 $PreviewOnly=$false;Process-LiveRecord $template;Assert ($script:applied-eq 1-and$script:state.marked-eq 1) 'Active mode applies exactly one verified discard'
+function Check-Inventory {return [RelicNative]::Screen-eq'bag'}
+function Read-RosterGridFrame($frame){if([RelicNative]::Screen-eq'grid'){return @{cards=@(1)}}}
+function Read-RosterMenuFrame($frame){return @{kind=$(if([RelicNative]::Screen-eq'phone'){'menu'}elseif([RelicNative]::Screen-eq'login'){'login'}else{'unknown'})}}
+function Start-Sleep {}
+foreach($case in @(@('bag',''),@('main','B,'),@('phone','Escape,B,'),@('grid','Escape,Escape,B,'))){
+    [RelicNative]::Screen=$case[0];[RelicNative]::Keys=''
+    Open-LiveInventory
+    Assert ([RelicNative]::Screen-eq'bag'-and[RelicNative]::Keys-ceq$case[1]) ('Bag navigation from '+$case[0])
+}
+[RelicNative]::Screen='login';[RelicNative]::Keys='';$bad=$false
+try{Open-LiveInventory}catch{$bad=$true}
+Assert ($bad-and[RelicNative]::Keys-eq'') 'Login screen receives no input'
 Write-Output ('Actual live worker function checks passed: '+$script:checks+'; native input is an in-memory double, real game input: 0')

@@ -30,4 +30,14 @@ $body.upgrade=$true;$body.previewOnly=$false;Start-LiveWorker $body|Out-Null
 Assert ($arguments-match' -Upgrade'-and$markerJob.upgrade-eq$true) 'Enhancement starts without a complete inventory snapshot'
 [IO.File]::WriteAllText((Join-Path $dataBase 'account-roster.json'),(Json @{state='empty';complete=$false;characters=@()}),$utf8)
 $body.settings.scope='owned';$starts=$script:starts;$bad=$false;try{Start-LiveWorker $body}catch{$bad=$true};Assert ($bad-and$script:starts-eq$starts) 'Missing owned roster rejected before worker launch'
+$body.previewOnly=$true;$body.upgrade=$false
+$job=Start-LiveWorker $body
+$plan=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $markerJob.directory 'plan.json'),$utf8))
+Assert ($job.inventoryOnly-and$plan.inventoryOnly-and-not$plan.requireOwned-and-not$plan.upgrade-and$arguments-match' -PreviewOnly') 'Read-only bag capture remains available with no roster'
+$request.inventoryOnly=$true;$answer.requestId=$request.requestId;$bad=$false
+[IO.File]::WriteAllText((Join-Path $markerJob.directory 'request.json'),(Json $request),$utf8)
+try{Accept-LiveDecision $answer}catch{$bad=$true}
+Assert $bad 'A read-only capture rejects an attempted discard decision'
+$answer.action='keep'
+Assert ((Accept-LiveDecision $answer).state-eq'accepted') 'Read-only capture accepts checked observations'
 Write-Output ('Live API/IPC checks passed: '+$script:checks+'; worker launches are mocked, real game input: 0')

@@ -6,9 +6,13 @@ function Check-Stop {if((Test-Path -LiteralPath (Join-Path $JobDirectory 'stop')
 function Save-RosterState([string]$Status,[string]$Message){$state.state=$Status;$state.message=$Message;[IO.File]::WriteAllText((Join-Path $JobDirectory 'status.json.tmp'),(ConvertTo-Json $state -Depth 20 -Compress),$utf8);Move-Item -LiteralPath (Join-Path $JobDirectory 'status.json.tmp') -Destination (Join-Path $JobDirectory 'status.json') -Force}
 function Save-AccountRoster($Value){$file=Join-Path $DataRoot 'account-roster.json';[IO.File]::WriteAllText($file+'.tmp',(ConvertTo-Json $Value -Depth 25 -Compress),$utf8);Move-Item -LiteralPath ($file+'.tmp') -Destination $file -Force}
 function Add-RosterCharacter($Item){
-    if($visited.ContainsKey($Item.id)){return};$visited[$Item.id]=$true;$state.scanned=$visited.Count
-    if($Item.rarity-eq 5){$characters.Add($Item);$state.ownedFiveStar=$characters.Count}
-    Save-RosterState 'running' ('已读取 '+$state.scanned+' 位角色，已有五星 '+$state.ownedFiveStar+' 位。')
+    if(-not$Item-or$Item.rarity-ne 5){throw '五星卡片未匹配到角色，名单未应用。'}
+    if($visited.ContainsKey($Item.id)){throw '不同卡片读成同一位五星角色，名单未应用。'}
+    $visited[$Item.id]=$true
+    $characters.Add($Item)
+    $state.scanned=$characters.Count
+    $state.ownedFiveStar=$characters.Count
+    Save-RosterState 'running' ('已读取五星角色 '+$characters.Count+' 位。')
 }
 function Move-RosterGridToTop($Page){
     if($Page.top){return $Page}
@@ -21,31 +25,50 @@ function Move-RosterGridToTop($Page){
     }
     throw '未能确认角色清单已回到顶部，名单未应用。'
 }
-function Test-RosterGridOverlap($Before,$After){
+function Test-RosterGridCard($A,$B){
+    return ($A.x-eq$B.x-and(-not$A.rarity-or-not$B.rarity-or$A.rarity-eq$B.rarity)-and[RelicNative]::SameRosterGridPortrait($A.art,$B.art))
+}
+function Get-RosterGridOverlap($Before,$After){
     for($count=[Math]::Min($Before.Count,$After.Count);$count-ge 1;$count--){
-        if(($Before[($Before.Count-$count)..($Before.Count-1)]-join',')-cne($After[0..($count-1)]-join',')){continue}
-        for($i=$count;$i-lt$After.Count;$i++){
-            if($After[$i]-in$Before){return $false}
+        $offset=$Before.Count-$count;$matches=$true
+        for($i=0;$i-lt$count;$i++){
+            if(-not(Test-RosterGridCard $Before[$offset+$i] $After[$i])){$matches=$false;break}
         }
-        return $true
+        if($matches){return $count}
     }
-    return $false
+    return 0
+}
+function Read-RosterGridNewCards($Page,[int]$Overlap){
+    $unknown=@()
+    for($i=$Overlap;$i-lt$Page.cards.Count;$i++){
+        Check-Stop;$card=$Page.cards[$i]
+        if($card.rarity-eq 4){continue}
+        if($card.rarity-ne 5){$unknown+=,$card;continue}
+        Add-RosterCharacter (Select-RosterGridCard $card)
+    }
+    if(-not$unknown.Count){return}
+    # Once a confirmed gold card is selected, the formerly selected card exposes its colored stripe.
+    $updated=Wait-RosterGridPage
+    foreach($card in $unknown){
+        Check-Stop
+        $found=@($updated.cards|Where-Object{[Math]::Abs($_.anchor-$card.anchor)-le 7-and(Test-RosterGridCard $card $_)})
+        if($found.Count-ne 1-or$found[0].rarity-notin @(4,5)){throw '有角色卡片星级未确认，名单未应用。'}
+        if($found[0].rarity-eq 5){Add-RosterCharacter (Select-RosterGridCard $found[0])}
+    }
 }
 function Invoke-RosterTraversal($Page){
-    $Page=Move-RosterGridToTop $Page;$previousIds=@();$moved=$false;$seenPositions=@{}
+    $Page=Move-RosterGridToTop $Page;$previous=$null;$moved=$false;$seenPositions=@{}
     for($pageNumber=1;$pageNumber-le 100;$pageNumber++){
-        Check-Stop;$state.pages=$pageNumber;$ids=@();$items=@()
-        foreach($card in $Page.cards){
-            $item=Select-RosterGridCard $card
-            if($item.id-in$ids){throw '同一页有两张卡片读成同一角色，名单未应用。'}
-            $ids+=,$item.id;$items+=,$item
+        Check-Stop;$state.pages=$pageNumber;$overlap=0
+        if($previous){
+            $overlap=Get-RosterGridOverlap $previous.cards $Page.cards
+            if(-not$overlap){throw '相邻角色清单无法连续核对，名单未应用。'}
         }
-        if($previousIds.Count-and-not(Test-RosterGridOverlap $previousIds $ids)){throw '相邻角色清单无法连续核对，可能漏读或重复，名单未应用。'}
-        foreach($id in $ids){
-            if($visited.ContainsKey($id)-and$id-notin$previousIds){throw '滚动后出现已离开的角色，名单未应用。'}
-        }
-        foreach($item in $items){Add-RosterCharacter $item}
+        Read-RosterGridNewCards $Page $overlap
         $stablePage=Wait-RosterGridPage
+        if((Get-RosterGridOverlap $Page.cards $stablePage.cards)-ne$Page.cards.Count-or$stablePage.cards.Count-ne$Page.cards.Count){
+            throw '读取时角色清单位置发生变化，名单未应用。'
+        }
         if($seenPositions.ContainsKey($stablePage.signature)){throw '角色清单重复回到已读取位置，名单未应用。'}
         $seenPositions[$stablePage.signature]=$true
         $next=$stablePage
@@ -60,7 +83,7 @@ function Invoke-RosterTraversal($Page){
             throw '角色清单未能继续滚动，且无法确认已到底部。'
         }
         if($next.thumb.Count-eq 2-and$stablePage.thumb.Count-eq 2-and$next.thumb[0]-lt$stablePage.thumb[0]-2){throw '角色清单滚动方向与预期不一致。'}
-        $moved=$true;$previousIds=$ids;$Page=$next
+        $moved=$true;$previous=$stablePage;$Page=$next
     }
     throw '角色清单滚动次数超过上限，名单未应用。'
 }

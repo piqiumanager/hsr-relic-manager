@@ -6,10 +6,13 @@ Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System;using System.Drawing.Imaging;
 public sealed class DetailFrame:IDisposable {public void Dispose(){} public void Save(string p,ImageFormat f){}}
 public static class RelicNative {
- public static int Captures,Clicks;public static bool Info;
+ public static int Captures,Clicks,Screen;public static bool Info;
  public static DetailFrame Capture(object w){Captures++;return new DetailFrame();}
  public static int[] RosterAvatarSlots(object b){return new int[]{630,730};}
- public static void ClickVerifiedControl(object w,int x,int y){Clicks++;Info=y==623;}
+ public static void ClickVerifiedControl(object w,int x,int y){Clicks++;Info=y==623;Screen=y==1006?0:y==623?2:1;}
+ public static void TapNavigation(object w,string key){if(key=="Escape")Screen=1;}
+ public static bool HasRosterOverviewButton(object b){return Screen==1;}
+ public static bool RosterGridCardSelected(object b,int x,int y){return Screen==0;}
 }
 '@
 function Assert($v,$name){if(-not$v){throw $name};$script:checks++}
@@ -62,4 +65,14 @@ $script:validProtagonistIntro=$false;[RelicNative]::Captures=0;[RelicNative]::Cl
 Assert ($bad-and[RelicNative]::Clicks-eq 2) 'Unknown names with unrelated introductions are never guessed as the protagonist'
 $script:customProtagonist=$false;$script:badSummaryFrames=@(1..12);[RelicNative]::Captures=0;[RelicNative]::Clicks=0;$bad=$false;try{Read-RosterCharacter}catch{$bad=$true}
 Assert ($bad-and[RelicNative]::Clicks-eq 0) 'Unreadable current level fails without opening irrelevant information tabs'
+function Read-RosterGridFrame($frame){if([RelicNative]::Screen-eq 0){return @{signature='fixture-grid'}}}
+function Read-RosterGridHeader($frame,$mode){
+    if([RelicNative]::Screen-ne 1){throw 'The profile tab has no character header'}
+    return @{name='示例昵称';path='记忆'}
+}
+[RelicNative]::Screen=0
+[RelicNative]::Clicks=0
+$script:validProtagonistIntro=$true
+$character=Read-RosterGridProtagonist @{x=96;bottom=262} @{name='示例昵称';path='记忆'}
+Assert ($character.id-ceq'8007'-and[RelicNative]::Screen-eq 0-and[RelicNative]::Clicks-eq 3) 'The grid confirms the nickname before and after the headerless profile tab, then restores the list'
 Write-Output ('Roster detail checks passed: '+$checks+'; page geometry, missing lower OCR lines, transition retries and stop; actual game input: 0.')

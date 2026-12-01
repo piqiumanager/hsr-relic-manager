@@ -8,6 +8,27 @@ function Read-Region($Bitmap,$Rect,[string]$Name){$b=[RelicNative]::Crop($Bitmap
 function Check-Inventory {
     Check-Stop;$b=[RelicNative]::Capture($window);try{$lines=Read-Region $b $layout.header 'header';$t=Normalize-MarkerText (($lines|ForEach-Object{$_.text})-join'');return ($t-match'背包'-and$t-notmatch'强化|详情|重掷')}finally{$b.Dispose()}
 }
+function Open-LiveInventory {
+    $triedBackpack=$false
+    for($attempt=0;$attempt-lt 5;$attempt++){
+        if(Check-Inventory){return}
+        Check-Stop;$frame=[RelicNative]::Capture($window)
+        try{
+            $menuKind=if([RelicNative]::HasRosterOverviewButton($frame)-or(Read-RosterGridFrame $frame)){'menu'}else{(Read-RosterMenuFrame $frame).kind}
+        }finally{$frame.Dispose()}
+        if($menuKind-eq'login'){throw '请先进入游戏，再读取背包。'}
+        Check-Stop
+        if($menuKind-eq'menu'){
+            [RelicNative]::TapNavigation($window,'Escape');$triedBackpack=$false
+        }else{
+            if($triedBackpack){break}
+            [RelicNative]::TapNavigation($window,'B');$triedBackpack=$true
+        }
+        Start-Sleep -Milliseconds 800
+    }
+    if(Check-Inventory){return}
+    throw '未能打开背包，请回到游戏主界面后点击“读取背包”。'
+}
 function ConvertTo-OcrDataUrl($Bitmap){
     $stream=New-Object IO.MemoryStream
     try{$Bitmap.Save($stream,[Drawing.Imaging.ImageFormat]::Png);return 'data:image/png;base64,'+[Convert]::ToBase64String($stream.ToArray())}
@@ -64,9 +85,13 @@ function Save-LiveEvidence($Bitmap,[string]$Stage){
 }
 function Ask-LiveScore($Observation,[string]$Intent='score'){
     Check-Stop
-    $request=@{requestId=[Guid]::NewGuid().ToString('N');relicId=$Observation._uid;observation=$Observation;characters=@($plan.characters);requireOwned=($plan.requireOwned-eq$true);intent=$Intent;pass=$state.passes;upgrade=($plan.upgrade-eq$true-and-not$PreviewOnly)}
+    $request=@{requestId=[Guid]::NewGuid().ToString('N');relicId=$Observation._uid;observation=$Observation;characters=@($plan.characters);requireOwned=($plan.requireOwned-eq$true);inventoryOnly=($plan.inventoryOnly-eq$true);intent=$Intent;pass=$state.passes;upgrade=($plan.upgrade-eq$true-and-not$PreviewOnly)}
     $script:state.request=$request;[IO.File]::WriteAllText((Join-Path $JobDirectory 'request.json'),(ConvertTo-Json $request -Depth 20 -Compress),$utf8)
-    Save-State 'awaitingScore' ('正在评分 '+$state.scanned+'/'+$state.inventoryCount+'，已标记 '+$state.marked+'，已跳过 '+$state.skipped+'。')
+    if($plan.inventoryOnly-eq$true){
+        Save-State 'awaitingScore' ('正在读取背包 '+$state.scanned+'/'+$state.inventoryCount+'。')
+    }else{
+        Save-State 'awaitingScore' ('正在评分 '+$state.scanned+'/'+$state.inventoryCount+'，已标记 '+$state.marked+'，已跳过 '+$state.skipped+'。')
+    }
     $file=Join-Path $JobDirectory ('decision-'+$request.requestId+'.json');$deadline=(Get-Date).AddSeconds(45)
     while(-not(Test-Path -LiteralPath $file)){Check-Stop;if((Get-Date)-gt$deadline){throw '评分界面未响应，已停止。'};Start-Sleep -Milliseconds 60}
     Check-Stop;$answer=ConvertFrom-Json ([IO.File]::ReadAllText($file,$utf8));Assert-LiveDecision $request $answer ($plan.allowUnlockLowPotential-eq$true) ($plan.upgrade-eq$true-and-not$PreviewOnly)|Out-Null;$script:state.Remove('request')
@@ -116,7 +141,20 @@ function Mark-LiveRelic($Observation,$Expected,$Record=$null){
 }
 function Save-Snapshot {
     if($null-eq$script:records){return};$snapshot=@{source='当前游戏画面';characters=@($plan.characters);relics=$script:records.ToArray();metadata=@{partial=($state.scanned-lt$state.inventoryCount-or$script:records.Count-lt$state.inventoryCount-or$state.unrecognized-gt 0-or$state.pending-gt 0);upgradeRequested=($plan.upgrade-eq$true);pending=[int]$state.pending;screenRead=$true;inventoryCount=$state.inventoryCount;unrecognized=$state.unrecognized}}
+    if($plan.accountUid){$snapshot.metadata.uid=$plan.accountUid}
+    if($plan.inventoryOnly-eq$true-and-not$plan.accountUid){$snapshot.metadata.unconfirmedAccount=$true}
     [IO.File]::WriteAllText((Join-Path $JobDirectory 'snapshot.json'),(ConvertTo-Json $snapshot -Depth 30 -Compress),$utf8)
+}
+function Read-LiveInventoryAccount {
+    $previous=$null
+    for($i=0;$i-lt 4;$i++){
+        Check-Stop;$frame=[RelicNative]::Capture($window)
+        try{$current=$null;try{$current=Read-RosterFooterUid $frame}catch{}}finally{$frame.Dispose()}
+        if($current-and$current-ceq$previous){return $current}
+        $previous=$current
+        Start-Sleep -Milliseconds 200
+    }
+    return $null
 }
 function Read-AfterEnhancement($Expected,[int]$Target){
     $lastError='强化后属性未能确认。'
@@ -198,7 +236,11 @@ function Invoke-LiveTraversal {
         if($five){try{$raw=Read-Selected $b $state.scanned}catch{$state.unrecognized++;[IO.File]::AppendAllText((Join-Path $JobDirectory 'recognition-errors.jsonl'),(ConvertTo-Json @{index=$state.scanned;message=$_.Exception.GetBaseException().Message} -Compress)+"`n",$utf8);if($state.unrecognized-le 8){foreach($name in @('panel','subs','main-label')){$file=Join-Path $JobDirectory ($name+'.png');if(Test-Path -LiteralPath $file){Copy-Item -LiteralPath $file -Destination (Join-Path $JobDirectory ('unrecognized-'+$state.scanned+'-'+$name+'.png')) -Force}}}}}
       }finally{$b.Dispose()}
       $script:restartTraversal=$false;Process-LiveRecord $raw
-      Save-State 'running' ('已检查 '+$state.scanned+'/'+$state.inventoryCount+'，已标记 '+$state.marked+'，已跳过 '+$state.skipped+'。'+$state.lastDecision+'。F8 停止。')
+      if($plan.inventoryOnly-eq$true){
+        Save-State 'running' ('已读取背包 '+$state.scanned+'/'+$state.inventoryCount+'，已跳过 '+$state.skipped+'。')
+      }else{
+        Save-State 'running' ('已检查 '+$state.scanned+'/'+$state.inventoryCount+'，已标记 '+$state.marked+'，已跳过 '+$state.skipped+'。'+$state.lastDecision+'。F8 停止。')
+      }
       if($plan.maxMarks-gt 0-and$state.marked-ge$plan.maxMarks){Save-Snapshot;Save-State 'complete' ('小批量验证完成，已标记 '+$state.marked+' 件，未分解。');return}
       if($state.scanned%50-eq 0){Save-Snapshot}
       if($script:restartTraversal){
@@ -233,13 +275,21 @@ try{
     if(($plan.upgrade-eq$true)-ne[bool]$Upgrade){throw '强化任务参数不一致。'}
     $materialHeader=@{x=1320;y=450;width=575;height=230};$materialSlots=@{x=1330;y=650;width=565;height=295};$rulesRegion=@{x=950;y=180;width=940;height=800};$levelRow=@{x=1350;y=115;width=545;height=80}
     [RelicNative]::Activate($window)
-    if($plan.requireOwned-ne$true-or$plan.settings.scope-ne'owned'-or@($plan.characters).Count-lt 1){throw '当前账号五星名单未就绪。'}
-    if($plan.rosterDigest-cne(Get-RosterDigest $plan.accountUid $plan.characters)){throw '账号名单校验不通过。'}
-    Assert-RosterAccount $plan.accountUid
-    if(-not(Check-Inventory)){[RelicNative]::TapNavigation($window,'B');Start-Sleep -Milliseconds 1300}
-    if(-not(Check-Inventory)){throw '没有识别到背包，请退出对话或菜单后重试。'}
+    if($plan.inventoryOnly-eq$true){
+        if(-not$PreviewOnly-or$Upgrade-or$plan.requireOwned-eq$true){throw '背包读取模式不允许标记或强化。'}
+        $state.inventoryOnly=$true
+    }else{
+        if($plan.requireOwned-ne$true-or$plan.settings.scope-ne'owned'-or@($plan.characters).Count-lt 1){throw '当前账号五星名单未就绪。'}
+        if($plan.rosterDigest-cne(Get-RosterDigest $plan.accountUid $plan.characters)){throw '账号名单校验不通过。'}
+        Assert-RosterAccount $plan.accountUid
+    }
+    Open-LiveInventory
     [RelicNative]::ClickGrid($window,$layout.relicTab[0],$layout.relicTab[1]);Start-Sleep -Milliseconds 450
     [RelicNative]::ClickGrid($window,$layout.allTab[0],$layout.allTab[1]);Start-Sleep -Milliseconds 300
+    if($plan.inventoryOnly-eq$true){
+        $uid=Read-LiveInventoryAccount
+        $plan|Add-Member -NotePropertyName accountUid -NotePropertyValue $uid -Force
+    }
     [RelicNative]::ScrollToTop($window,700,450);[RelicNative]::ClickGrid($window,$layout.first[0],$layout.first[1]);Start-Sleep -Milliseconds 350
     $b=[RelicNative]::Capture($window);try{$state.inventoryCount=Get-LiveInventoryCount (Read-Region $b @{x=1490;y=30;width=360;height=65} 'count')}finally{$b.Dispose()}
     Invoke-LiveTraversal

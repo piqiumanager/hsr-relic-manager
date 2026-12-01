@@ -41,6 +41,7 @@ function Test-LiveUniversalSpeedProtection($O){
 function Assert-LiveDecision($Request,$Decision,[bool]$AllowUnlockLowPotential=$false,[bool]$AllowEnhance=$false){
     if($Request.requestId-ne$Decision.requestId){throw '当前遗器的评分回应已过期。'}
     if($Decision.action-notin @('keep','skip','markDiscard','stop','enhance')){throw '未知现场评分决策。'}
+    if($Request.inventoryOnly-eq$true-and$Decision.action-in @('markDiscard','enhance')){throw '只读背包任务不接受标记或强化。'}
     if($Request.requireOwned-eq$true-and$Decision.action-in @('markDiscard','enhance')){
         $allowed=@($Request.characters|ForEach-Object{[string]$_.id});$target=([string]$Decision.targetCharacterId)-replace 'b1$',''
         if(-not$target-or$target-notin$allowed){throw '执行评分使用了账号未拥有的角色，已拒绝。'}

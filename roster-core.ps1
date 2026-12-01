@@ -88,6 +88,36 @@ function Get-RosterSummaryObservation($Lines){
     $identity=Get-RosterSummaryIdentity $Lines;$level=Get-RosterLevel @($Lines|Where-Object{$_.y-ge 105-and$_.y-lt 180})
     return @{name=$identity.name;path=$identity.path;level=$level}
 }
+function Get-RosterGridIdentity($Lines){
+    $entries=Get-RosterMenuEntries $Lines
+    $name=Normalize-RosterText (($entries|Where-Object{$_.y-lt 55-and$_.x-lt 340}|ForEach-Object{$_.text})-join'')
+    if(-not$name){throw '五星角色名称未识别。'}
+    $path=$null
+    try{$path=Get-RosterPath @($entries|Where-Object{$_.y-ge 55-and$_.y-lt 105})}catch{}
+    return @{name=$name;path=$path}
+}
+function Resolve-RosterGridIdentity($Identity,$Data,[switch]$Trailblazer){
+    $paths=@{Destruction='毁灭';Hunt='巡猎';Erudition='智识';Harmony='同谐';Nihility='虚无';Preservation='存护';Abundance='丰饶';Remembrance='记忆';Elation='欢愉'}
+    if($Trailblazer-and-not$Identity.path){return $null}
+    $observedName=(Normalize-RosterText $Identity.name)-replace'[,，]',''
+    # Saved client frames showed the first glyph lost or read as 艮. Keep the full distinctive LV999 suffix.
+    if($observedName-match'^[银艮]?狼LV999$'){$observedName='银狼LV999'}
+    $matches=@(foreach($entry in $Data.charNames.PSObject.Properties){
+        if($entry.Name-notmatch '^[0-9]+$'-or$entry.Value.rarity-ne 5){continue}
+        $label=[string]$entry.Value.name
+        $labelName=$label -replace '\s*[(（][^()（）]+[)）]$',''
+        if($Trailblazer){if($entry.Name-notmatch '^80[0-9]{2}$'){continue}}
+        elseif((Normalize-RosterText $labelName)-cne$observedName){continue}
+        $profile=$Data.profiles.PSObject.Properties[$entry.Name]
+        $path=if($profile){$paths[[string]$profile.Value.path]}
+        if($Identity.path-and$path-and$Identity.path-cne$path){continue}
+        @{id=$entry.Name;name=$label;rarity=5;path=$path}
+    })
+    if($Trailblazer){$matches=@($matches|Where-Object{$_.path-ceq$Identity.path}|Sort-Object {[int]$_.id}|Select-Object -First 1)}
+    if($matches.Count-ne 1){return $null}
+    if($Trailblazer){$matches[0].name='开拓者 · '+$Identity.path}
+    return $matches[0]
+}
 function ConvertFrom-RosterSummary($Lines,$Data,[bool]$TrailblazerConfirmed=$false){
     $observed=Get-RosterSummaryObservation $Lines;$name=$observed.name;$path=$observed.path;$level=$observed.level
     $candidates=@();foreach($entry in $Data.charNames.PSObject.Properties){

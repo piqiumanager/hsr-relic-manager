@@ -3,6 +3,14 @@
 $data=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $root 'source/data.json'),$utf8));$checks=0
 function Assert($v,$name){if(-not$v){throw $name};$script:checks++}
 function Bad($fn,$name){$bad=$false;try{& $fn|Out-Null}catch{$bad=$true};Assert $bad $name}
+function Grid-Name([string]$name,[string]$path=''){
+    Get-RosterGridIdentity @(@{text=$name;x=152;y=15},@{text=$path;x=152;y=65})
+}
+Assert ((Resolve-RosterGridIdentity (Grid-Name '银狼LV.999') $data).id-eq'1506') 'A unique gold catalog name needs neither level nor readable path'
+Assert ($null-eq(Resolve-RosterGridIdentity (Grid-Name '姬子' '记忆') $data)) 'A readable contradictory path prevents a match'
+Assert ($null-eq(Resolve-RosterGridIdentity (Grid-Name '艾丝妲' '同谐') $data)) 'Four-star catalog entries cannot enter the roster'
+Assert ($null-eq(Resolve-RosterGridIdentity (Grid-Name '星') $data)) 'Ambiguous protagonist form still needs a path'
+Assert ((Resolve-RosterGridIdentity (Grid-Name '自定义昵称' '记忆') $data -Trailblazer).id-eq'8007') 'Verified nickname maps only to the observed path'
 function Lines($name,$path='智识',$level='等级80/80'){return @(@{text=$name;y=15},@{text=$path;y=63},@{text=$level;y=130})}
 Assert ((Get-RosterAccountUid @(@{text='UID:900000001'}))-eq'900000001') 'UID label required and parsed'
 Bad {Get-RosterAccountUid @(@{text='900000001'})} 'Bare numbers cannot identify an account'

@@ -5,14 +5,21 @@
     $id='live-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'-'+[Guid]::NewGuid().ToString('N').Substring(0,8)
     $dir=Join-Path (Join-Path $dataBase 'marker-runs') $id;[IO.Directory]::CreateDirectory($dir)|Out-Null
     $file=Join-Path $dir 'plan.json';$roster=Get-AccountRoster
-    $data=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $base 'source/data.json'),$utf8));Assert-AccountRoster $roster $data|Out-Null
-    $Body.settings.scope='owned';$characters=@($roster.characters)
-    [IO.File]::WriteAllText($file,(Json @{settings=$Body.settings;characters=$characters;requireOwned=$true;accountUid=$roster.accountUid;rosterDigest=$roster.digest;maxMarks=$ValidationMarks;unfinishedOnly=$false;averageThreshold=80;currentThreshold=80;allowUnlockLowPotential=$true;upgrade=($Body.upgrade-eq$true-and-not$Body.previewOnly)}),$utf8)
+    $inventoryOnly=$Body.previewOnly-eq$true
+    if(-not$inventoryOnly){
+        $data=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $base 'source/data.json'),$utf8))
+        Assert-AccountRoster $roster $data|Out-Null
+    }
+    $Body.settings.scope='owned'
+    $characters=if(-not$inventoryOnly){$roster.characters}
+    $profile=@{settings=$Body.settings;characters=@($characters|Where-Object{$_});requireOwned=(-not$inventoryOnly);inventoryOnly=$inventoryOnly;maxMarks=$ValidationMarks;unfinishedOnly=$false;averageThreshold=80;currentThreshold=80;allowUnlockLowPotential=(-not$inventoryOnly);upgrade=($Body.upgrade-eq$true-and-not$Body.previewOnly)}
+    if(-not$inventoryOnly){$profile.accountUid=$roster.accountUid;$profile.rosterDigest=$roster.digest}
+    [IO.File]::WriteAllText($file,(Json $profile),$utf8)
     $args='-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "'+(Join-Path $base 'live.ps1')+'" -JobDirectory "'+$dir+'" -PlanPath "'+$file+'" -DataRoot "'+$dataBase+'"'
     if($Body.previewOnly){$args+=' -PreviewOnly'};if($Body.upgrade-eq$true-and-not$Body.previewOnly){$args+=' -Upgrade'}
     $p=Start-GameWorker $args
     $script:markerJob=@{id=$id;directory=$dir;process=$p;started=Get-Date;kind='live';allowUnlockLowPotential=$true;upgrade=($Body.upgrade-eq$true-and-not$Body.previewOnly)}
-    return @{kind='live';state='starting';jobId=$id}
+    return @{kind='live';state='starting';jobId=$id;inventoryOnly=$inventoryOnly}
 }
 function Accept-LiveDecision($Decision){
     if(-not$script:markerJob-or$script:markerJob.kind-ne'live'){throw '没有进行中的现场扫描。'}

@@ -194,6 +194,11 @@ public static class RelicNative {
     for(int i=0;i<light.GetLength(0);i++)if(RosterLight(frame,light[i,0],light[i,1])<170)return false;
     return true;
   }
+  static int RosterRarityPixel(Color p) {
+    if(p.R>=155&&p.G>=116&&p.R>=p.G+15&&p.G>=p.B+22)return 5;
+    if(p.R>=115&&p.B>=153&&p.R>=p.G+23&&p.B>=p.R+30)return 4;
+    return 0;
+  }
   public static int[] RosterGridCards(Bitmap frame) {
     if(frame.Width!=1920||frame.Height!=1080)return new int[0];
     var result=new List<int>();
@@ -205,10 +210,8 @@ public static class RelicNative {
           var p=frame.GetPixel(x+dx,y);
           var top=frame.GetPixel(x+dx,y-5);
           if(top.R<105&&top.G<105&&top.B<110)band++;
-          bool gold=p.R>=155&&p.G>=116&&p.R>=p.G+15&&p.G>=p.B+22;
-          bool violet=p.R>=115&&p.B>=153&&p.R>=p.G+23&&p.B>=p.R+30;
           bool selection=p.R>=228&&p.G>=228&&p.B>=228;
-          if(gold||violet||selection)line++;
+          if(RosterRarityPixel(p)!=0||selection)line++;
         }
         if(band<16||line<18)continue;
         if(last>=0&&y-last<=6)continue;
@@ -216,6 +219,31 @@ public static class RelicNative {
       }
     }
     return result.ToArray();
+  }
+  public static int RosterGridCardRarity(Bitmap frame,int x,int bottom) {
+    if(frame.Width!=1920||frame.Height!=1080||x<70||x>520||bottom<247||bottom>930)return 0;
+    for(int y=bottom-2;y<=bottom+2;y++) {
+      int gold=0,purple=0;
+      for(int dx=-44;dx<=44;dx+=4) {
+        int rarity=RosterRarityPixel(frame.GetPixel(x+dx,y));
+        if(rarity==5)gold++;
+        if(rarity==4)purple++;
+      }
+      if(gold>=18)return 5;
+      if(purple>=18)return 4;
+    }
+    if(!RosterGridCardSelected(frame,x,bottom))return 0;
+    // The selected card has a white bottom border. Its two colored side bands remain visible.
+    int[] goldSides=new int[2],purpleSides=new int[2];
+    for(int side=0;side<2;side++)for(int y=bottom-83;y<=bottom-45;y+=2)for(int dx=52;dx<=56;dx+=2) {
+      var p=frame.GetPixel(x+(side==0?-dx:dx),y);
+      if(p.R>=130&&p.R>=p.G+10&&p.G>=p.B+15)goldSides[side]++;
+      if(p.B>=130&&p.R>=p.G+12&&p.B>=p.R+26)purpleSides[side]++;
+    }
+    if(purpleSides[0]>=24&&purpleSides[1]>=24&&goldSides[0]<=6&&goldSides[1]<=6)return 4;
+    // Selection can cover the bottom stripe. Only use its distinctly gold frame when both sides agree.
+    if(goldSides[0]>=24&&goldSides[1]>=24&&purpleSides[0]<=6&&purpleSides[1]<=6)return 5;
+    return 0;
   }
   public static bool RosterGridCardSelected(Bitmap frame,int x,int bottom) {
     if(frame.Width!=1920||frame.Height!=1080||x<70||x>520||bottom<247||bottom>930)return false;
@@ -234,6 +262,12 @@ public static class RelicNative {
       signature.Append((char)('A'+p.R/64)).Append((char)('A'+p.G/64)).Append((char)('A'+p.B/64));
     }
     return signature.ToString();
+  }
+  public static bool SameRosterGridPortrait(string a,string b) {
+    if(String.IsNullOrEmpty(a)||b==null||a.Length!=b.Length)return false;
+    int distance=0;
+    for(int i=0;i<a.Length;i++)distance+=Math.Abs(a[i]-b[i]);
+    return distance<=8;
   }
   public static int[] RosterGridThumb(Bitmap frame) {
     if(frame.Width!=1920||frame.Height!=1080)return new int[0];
