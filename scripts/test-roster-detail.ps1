@@ -6,10 +6,10 @@ Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System;using System.Drawing.Imaging;
 public sealed class DetailFrame:IDisposable {public void Dispose(){} public void Save(string p,ImageFormat f){}}
 public static class RelicNative {
- public static int Captures,Clicks;
+ public static int Captures,Clicks;public static bool Info;
  public static DetailFrame Capture(object w){Captures++;return new DetailFrame();}
  public static int[] RosterAvatarSlots(object b){return new int[]{630,730};}
- public static void ClickVerifiedControl(object w,int x,int y){Clicks++;}
+ public static void ClickVerifiedControl(object w,int x,int y){Clicks++;Info=y==623;}
 }
 '@
 function Assert($v,$name){if(-not$v){throw $name};$script:checks++}
@@ -38,7 +38,10 @@ Assert ([RelicNative]::Clicks-eq 0) 'Waiting and verification do not click unkno
 [RelicNative]::Captures=0;$script:invalidFrames=100;$bad=$false;try{Wait-RosterDetailPage}catch{$bad=$true};Assert ($bad-and[RelicNative]::Captures-eq 8) 'Unrecognized page has a bounded failure'
 [RelicNative]::Captures=0;$script:cancel=$true;$bad=$false;try{Wait-RosterDetailPage}catch{$bad=$_.Exception-is[OperationCanceledException]};Assert ($bad-and[RelicNative]::Captures-eq 0) 'Stop is honored before capture or input';$script:cancel=$false
 $data=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $root 'source/data.json')))
-function Read-RosterRegion($b,$r,$n){return ,@(@{text='阮·梅';y=15},@{text='同谐';y=63},@{text=$(if($script:badSummaryFrames-contains[RelicNative]::Captures){'unreadable'}else{'等级80/80'});y=130})}
+function Read-RosterRegion($b,$r,$n,$mode=0,[switch]$SplitFields){
+ if($n-eq'intro'){return ,@(@{text=$(if($script:validProtagonistIntro){'角色简介 登上星穹列车，星核带来的危机'}else{'角色简介 再次登上命运的舞台，谁是阿哈？我才是阿哈！'})})}
+ return ,@(@{text=$(if($script:changeInfoHeader-and[RelicNative]::Info){'另一个昵称'}elseif($script:nameRecoversInContrast-and$mode-eq 0){'阮每'}elseif($script:customProtagonist){'示例昵称'}else{'阮·梅'});y=15},@{text=$(if($script:customProtagonist){'记忆'}else{'同谐'});y=63},@{text=$(if($script:badSummaryFrames-contains[RelicNative]::Captures){'unreadable'}elseif($script:customProtagonist){'等级80左0'}else{'等级80/80'});y=130})
+}
 [RelicNative]::Captures=0;$script:invalidFrames=0;$script:badSummaryFrames=@(2);$character=Read-RosterCharacter
 Assert ($character.id-ceq'1303'-and[RelicNative]::Captures-eq 4) 'A bad summary breaks the consecutive confirmation sequence'
 $script:badSummaryFrames=@()
@@ -47,4 +50,16 @@ Assert ($character.id-ceq'1303'-and[RelicNative]::Captures-eq 3) 'A transient de
 [RelicNative]::Captures=0;$script:invalidFrames=1;$slots=Get-RosterSlots
 Assert ($slots.Count-eq 2-and[RelicNative]::Captures-eq 2) 'Portrait detection retries a transient page OCR miss'
 Assert ([RelicNative]::Clicks-eq 0) 'Read-only recognition tests never invoke native game input'
+$script:nameRecoversInContrast=$true;$script:invalidFrames=0;[RelicNative]::Captures=0;$character=Read-RosterCharacter
+Assert ($character.id-ceq'1303'-and[RelicNative]::Captures-eq 6-and[RelicNative]::Clicks-eq 0) 'Whole/field contrast methods are tried before an ordinary OCR miss enters protagonist verification';$script:nameRecoversInContrast=$false
+$script:customProtagonist=$true;$script:validProtagonistIntro=$true;$script:invalidFrames=0;[RelicNative]::Captures=0
+$character=Read-RosterCharacter
+Assert ($character.id-ceq'8007'-and$character.level-eq 80-and[RelicNative]::Captures-eq 13) 'Two stable custom-name observations plus verified introduction identify only the observed protagonist form'
+Assert ([RelicNative]::Clicks-eq 2) 'Protagonist verification opens information and returns to details'
+$script:changeInfoHeader=$true;[RelicNative]::Captures=0;[RelicNative]::Clicks=0;$bad=$false;try{Read-RosterCharacter}catch{$bad=$_.Exception.Message-match'简介核验期间'}
+Assert ($bad-and[RelicNative]::Clicks-eq 2) 'Information from a switched character cannot validate the previous name';$script:changeInfoHeader=$false
+$script:validProtagonistIntro=$false;[RelicNative]::Captures=0;[RelicNative]::Clicks=0;$bad=$false;try{Read-RosterCharacter}catch{$bad=$true}
+Assert ($bad-and[RelicNative]::Clicks-eq 2) 'Unknown names with unrelated introductions are never guessed as the protagonist'
+$script:customProtagonist=$false;$script:badSummaryFrames=@(1..12);[RelicNative]::Captures=0;[RelicNative]::Clicks=0;$bad=$false;try{Read-RosterCharacter}catch{$bad=$true}
+Assert ($bad-and[RelicNative]::Clicks-eq 0) 'Unreadable current level fails without opening irrelevant information tabs'
 Write-Output ('Roster detail checks passed: '+$checks+'; page geometry, missing lower OCR lines, transition retries and stop; actual game input: 0.')

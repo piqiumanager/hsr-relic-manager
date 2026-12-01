@@ -25,11 +25,20 @@ $script:uidVotes=@{'zh-0'='UID:900000001';'zh-1'='unreadable';'zh-2'='unreadable
 Bad {Read-RosterFooterUid $null} 'UID' 'One isolated UID OCR result is insufficient'
 $script:MarkerEnglishOcr='en';$script:uidVotes=@{'en-0'='UID:900000001';'en-1'='UID:900000002';'en-2'='unreadable';'zh-0'='UID:900000001';'zh-1'='UID:900000002';'zh-2'='unreadable'}
 Bad {Read-RosterFooterUid $null} 'UID' 'Conflicting tied account votes are rejected'
+function Read-RosterNeutralUid($b,$spread,$engine){return $script:neutralUidVotes[[string]$spread]}
+$script:MarkerEnglishOcr=$null;$script:uidVotes=@{'zh-0'='UID:9B0000001';'zh-1'='unreadable';'zh-2'='unreadable'};$script:neutralUidVotes=@{'10'='900000001';'20'='900000001'}
+Assert ((Read-RosterFooterUid $null)-ceq'900000001') 'Independent neutral text masks recover explicit digits when the colorful background corrupts ordinary OCR'
+$script:neutralUidVotes=@{'10'='900000001';'20'='900000002'}
+Bad {Read-RosterFooterUid $null} 'UID' 'Conflicting neutral digit masks cannot bind an account'
+$script:uidVotes=@{'zh-0'='UID:900000002';'zh-1'='UID:900000002';'zh-2'='unreadable'};$script:neutralUidVotes=@{'10'='900000001';'20'='900000001'}
+Bad {Read-RosterFooterUid $null} '不一致' 'Disagreeing ordinary and neutral-mask consensuses cannot bind an account'
+$script:neutralUidVotes=@{}
 foreach($prefix in @('UID:','U|D:','U旧．','就','U《D二','出D：','')){Assert ((Get-RosterFooterUidValue @(@{text=($prefix+'900000001');x=38;y=1043;width=140;height=17}))-ceq'900000001') 'Footer identity depends on complete digits rather than the OCR label'}
 foreach($text in @('UID:90000000','UID:90000000111','UID:90000000B','UID:900000001B')){Bad {Get-RosterFooterUidValue @(@{text=$text;x=38;y=1043;width=140;height=17})} 'UID' 'Truncated, extra or corrupt account digits rejected'}
 Bad {Get-RosterFooterUidValue @(@{text='UID:900000001';x=1300;y=30;width=140;height=17})} 'UID' 'Header and arbitrary screen numbers are outside the accepted UID region'
 Bad {Get-RosterFooterUidValue @(@{text='UID:900000001';x=[double]::NaN;y=1043;width=140;height=17})} 'UID' 'Invalid UID geometry rejected'
 Bad {Get-RosterFooterUidValue @(@{text='900000001';x=38;y=1043;width=140;height=17},@{text='900000002';x=38;y=1043;width=140;height=17})} 'UID' 'Conflicting footer values rejected'
+Assert ((Get-RosterFooterUidValue @(@{text='UID：９０００００００１';x=38;y=1043;width=140;height=17}))-ceq'900000001') 'Unicode digit width is normalized without guessing any account digit'
 function Check-Stop {if($script:cancelAt-gt 0-and[RelicNative]::Captures-ge$script:cancelAt){throw(New-Object OperationCanceledException('Model stop'))}}
 function Start-Sleep {}
 function Read-RosterMenuFrame($b){$i=[Math]::Min($script:sequence.Count-1,[RelicNative]::Captures-1);return $script:sequence[$i]}

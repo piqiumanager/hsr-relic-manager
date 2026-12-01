@@ -19,6 +19,19 @@ function Read-RosterMenuFrame($Frame){
     }
     $best.diagnostics=$diagnostics;return $best
 }
+function Read-RosterNeutralUid($Frame,[int]$Spread,$Engine){
+    $prepared=[RelicNative]::UidDigitsImage($Frame,$Spread)
+    try{
+        $file=Join-Path $JobDirectory ('roster-uid-neutral-'+$Spread+'.png');$prepared.Save($file,[Drawing.Imaging.ImageFormat]::Png)
+        $lines=ConvertFrom-RosterScaledOcr (Read-MarkerOcr $file $Engine) @{x=70;y=1040;width=100;height=30} 2 20
+        return Get-RosterFooterUidValue $lines
+    }finally{$prepared.Dispose()}
+}
+function Resolve-RosterUidVotes($Votes){
+    $ranked=@($Votes.Keys|Sort-Object @{Expression={$Votes[$_]};Descending=$true})
+    if($ranked.Count-gt 0-and$Votes[$ranked[0]]-ge 2-and($ranked.Count-eq 1-or$Votes[$ranked[0]]-gt$Votes[$ranked[1]])){return $ranked[0]}
+    return $null
+}
 function Read-RosterFooterUid($Frame){
     $rect=@{x=20;y=1028;width=365;height=48}
     $votes=@{};$engines=@($script:MarkerOcr);if($script:MarkerEnglishOcr){$engines=@($script:MarkerEnglishOcr,$script:MarkerOcr)}
@@ -26,7 +39,12 @@ function Read-RosterFooterUid($Frame){
         $lines=Read-RosterMappedRegion $Frame $rect ('uid-'+$e+'-'+$mode) $mode $engines[$e]
         try{$uid=Get-RosterFooterUidValue $lines;if(-not$votes.ContainsKey($uid)){$votes[$uid]=0};$votes[$uid]++}catch{}
     }}
-    $ranked=@($votes.Keys|Sort-Object @{Expression={$votes[$_]};Descending=$true})
-    if($ranked.Count-gt 0-and$votes[$ranked[0]]-ge 2-and($ranked.Count-eq 1-or$votes[$ranked[0]]-gt$votes[$ranked[1]])){return $ranked[0]}
+    $standard=Resolve-RosterUidVotes $votes;$neutralVotes=@{}
+    foreach($engine in $engines){foreach($spread in @(10,20)){
+        try{$uid=Read-RosterNeutralUid $Frame $spread $engine;if($uid){if(-not$neutralVotes.ContainsKey($uid)){$neutralVotes[$uid]=0};$neutralVotes[$uid]++}}catch{}
+    }}
+    $neutral=Resolve-RosterUidVotes $neutralVotes
+    if($standard-and$neutral-and$standard-cne$neutral){throw 'UID 的两组识别结果不一致，账号名单尚未应用。'}
+    if($neutral){return $neutral};if($standard){return $standard}
     throw '手机菜单已识别，但左下角 UID 未能读清；账号名单尚未应用。'
 }

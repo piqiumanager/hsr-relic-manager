@@ -1,6 +1,6 @@
 {
   "name": "hsr-relic-manager",
-  "version": "1.5.9",
+  "version": "1.6.0",
   "private": true,
   "license": "AGPL-3.0",
   "scripts": {

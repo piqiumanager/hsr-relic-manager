@@ -2,7 +2,7 @@
 
 Windows 简体中文客户端的遗器整理工具。只按当前账号已有五星角色的 Fribbels 权重评分，低分自动解锁并标记弃置，分解由玩家确认。
 
-**[下载 v1.5.9 测试版：EXE＋中文说明](https://github.com/piqiumanager/hsr-relic-manager/releases/download/v1.5.9/hsr-relic-manager-v1.5.9-windows.zip)** · [发布页](https://github.com/piqiumanager/hsr-relic-manager/releases/tag/v1.5.9)
+**[下载 v1.6.0 测试版：EXE＋中文说明](https://github.com/piqiumanager/hsr-relic-manager/releases/download/v1.6.0/hsr-relic-manager-v1.6.0-windows.zip)** · [发布页](https://github.com/piqiumanager/hsr-relic-manager/releases/tag/v1.6.0)
 
 ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 Python、Node 或另下素材。
 
@@ -51,13 +51,13 @@ ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 
 
 ## 角色读取修复
 
-v1.5.9 修复已经进入角色详情页仍被误判失败的问题。菜单文字单独放大，并核对多个菜单项的位置；无需全部底部文字都被 OCR 读到。进入后明确选择“详情”，切换动画和头像读取增加有限重试，名称、命途与等级放大读取。
+v1.6.0 修复灰色等级上限误读、角色名中 ★/* 与大小写不一致、花色背景干扰 UID。名称、命途、等级在整块与分区之间交叉回退；已知角色与角色库命途核对。UID 的两组图像识别结果冲突时拒绝绑定，不猜数字。
 
-保留 v1.5.8 的 UID 完整数字识别、返回列表开头和末尾新增头像检查。
+保留返回角色列表开头、末尾头像变化检测、停止与不完整名单保护。
 
-## 验证与开发
+## 开发
 
-两份真实失败页面的本机回放通过，新增 20 项页面判断/重试检查和生产区域小字号 OCR 验证。基础离线及 OCR 共 35 组，发布另执行完整 3000 件背包模拟。**完整角色遍历与遗器操作仍未完成游戏内验收，本版继续为测试版。** [验证记录](docs/VALIDATION.md)。
+本版为测试版。独立的检查结果与待确认事项见 [验证记录](docs/VALIDATION.md)。
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-ocr.ps1

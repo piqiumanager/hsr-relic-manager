@@ -67,6 +67,15 @@ public static class RelicNative {
       var output=new Bitmap(b.Width*3+60,b.Height*3+60,PixelFormat.Format32bppArgb);using(var g=Graphics.FromImage(output)){g.Clear(Color.White);g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;g.DrawImage(mask,new Rectangle(30,30,b.Width*3,b.Height*3));}return output;
     }
   }
+  public static Bitmap UidDigitsImage(Bitmap frame,int spread) {
+    if(frame.Width!=1920||frame.Height!=1080||(spread!=10&&spread!=20))throw new Exception("UID 数字区域参数不符合固定布局。");
+    using(var footer=Crop(frame,20,1028,365,48))using(var enlarged=new Bitmap(730,96,PixelFormat.Format32bppArgb)) {
+      using(var g=Graphics.FromImage(enlarged)){g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;g.DrawImage(footer,new Rectangle(0,0,730,96));}
+      var result=new Bitmap(240,100,PixelFormat.Format32bppArgb);using(var g=Graphics.FromImage(result))g.Clear(Color.White);
+      for(int y=0;y<60;y++)for(int x=0;x<200;x++){var p=enlarged.GetPixel(x+100,y+24);int high=Math.Max(p.R,Math.Max(p.G,p.B)),low=Math.Min(p.R,Math.Min(p.G,p.B));result.SetPixel(x+20,y+20,high-low<=spread&&low>120?Color.Black:Color.White);}
+      return result;
+    }
+  }
   public static void TapNavigation(RelicWindow w,string key) {
     Guard(w);ushort vk;
     switch(key){case "B":vk=0x42;break;case "A":vk=0x41;break;case "D":vk=0x44;break;case "S":vk=0x53;break;case "Escape":vk=0x1B;break;default:throw new Exception("不允许的导航按键。");}

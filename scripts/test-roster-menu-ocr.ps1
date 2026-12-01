@@ -10,4 +10,11 @@ foreach($brightness in @(210,85)){
   Assert ((Read-RosterFooterUid $b)-ceq'900000001') 'Small footer UID read consistently across OCR preprocessing'
  }finally{$brush.Dispose();$uidFont.Dispose();$font.Dispose();$g.Dispose();$b.Dispose()}
 }
+$b=New-Object Drawing.Bitmap(1920,1080);$g=[Drawing.Graphics]::FromImage($b);$path=New-Object Drawing.Drawing2D.GraphicsPath;$pen=New-Object Drawing.Pen([Drawing.Color]::Black,3);$red=New-Object Drawing.Pen([Drawing.Color]::Crimson,3)
+try{
+ $g.Clear([Drawing.Color]::FromArgb(177,151,199));$g.SmoothingMode=[Drawing.Drawing2D.SmoothingMode]::AntiAlias;$g.DrawLine($red,65,1060,165,1039)
+ $path.AddString('900000001',(New-Object Drawing.FontFamily('Arial')),[int][Drawing.FontStyle]::Regular,17,(New-Object Drawing.PointF(69,1041)),[Drawing.StringFormat]::GenericDefault)
+ $g.DrawPath($pen,$path);$g.FillPath([Drawing.Brushes]::White,$path)
+ foreach($spread in @(10,20)){Assert ((Read-RosterNeutralUid $b $spread $script:MarkerOcr)-ceq'900000001') 'Colorful background is removed without changing any UID digit'}
+}finally{$red.Dispose();$pen.Dispose();$path.Dispose();$g.Dispose();$b.Dispose()}
 Write-Output ('Roster cropped/contrast/footer Windows OCR checks passed: '+$checks+'; generated images only, actual game input: 0.')

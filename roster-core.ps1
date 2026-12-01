@@ -1,5 +1,5 @@
 ﻿# Pure roster parsing and validation. No window or native input access.
-function Normalize-RosterText([string]$Text){return ($Text.Normalize()-replace '[\s·•・‧∙.．?？☆★:：]','').Trim()}
+function Normalize-RosterText([string]$Text){return ($Text.Normalize([Text.NormalizationForm]::FormKC)-replace '[\s·•・‧∙.．?？☆★*:：]','').Trim().ToUpperInvariant()}
 function Get-RosterMenuEntries($Lines){
     $result=@();foreach($line in $Lines){
         if(-not$line.words){$result+=,$line;continue}
@@ -57,20 +57,44 @@ function Get-RosterFooterUidValue($Lines){
         # Only mapped text from the fixed in-game footer is eligible; never parse arbitrary screen numbers.
         $validPosition=$true;foreach($key in @('x','y','width','height')){try{if($null-eq$line.$key-or[double]::IsNaN([double]$line.$key)-or[double]::IsInfinity([double]$line.$key)){$validPosition=$false}}catch{$validPosition=$false}};if(-not$validPosition){continue}
         if($null-eq$line.x-or$null-eq$line.y-or$null-eq$line.width-or$null-eq$line.height-or$line.x-lt 20-or$line.x-gt 300-or$line.y-lt 1028-or$line.y-gt 1071-or$line.width-lt 55-or$line.width-gt 365-or$line.height-lt 7-or$line.height-gt 40){continue}
-        $text=([string]$line.text)-replace'\s','';$numeric=[regex]::Matches($text,'(?<![0-9])([0-9]{9,10})[^\p{L}\p{N}]*$')
+        $text=([string]$line.text).Normalize([Text.NormalizationForm]::FormKC)-replace'\s','';$numeric=[regex]::Matches($text,'(?<![0-9])([0-9]{9,10})[^\p{L}\p{N}]*$')
         foreach($match in $numeric){$values+=,$match.Groups[1].Value}
     }
     $unique=@($values|Select-Object -Unique);if($unique.Count-ne 1){throw '左下角 UID 数字未完整识别，账号名单尚未应用。'};return $unique[0]
 }
+function Get-RosterLevel($Lines){
+    $values=@()
+    foreach($line in (Get-RosterMenuEntries $Lines)){
+        $text=Normalize-RosterText $line.text
+        # The bright current level is sufficient. The dim cap and slash can be unreadable; never repair digits.
+        if($text-notmatch'^等级([0-9]{1,2})(?![0-9A-Za-z])'){continue}
+        $level=[int]$Matches[1];$tail=$text.Substring($Matches[0].Length)
+        if($level-lt 1-or$level-gt 80){throw '角色等级不合法。'}
+        if($tail-match'^[/／]([0-9]+)(?![0-9A-Za-z])'){$cap=[int]$Matches[1];if($cap-lt$level-or$cap-gt 80){throw '角色等级不合法。'}}
+        $values+=,$level
+    }
+    $unique=@($values|Select-Object -Unique)
+    if($unique.Count-ne 1){throw '角色当前等级未能完整识别，读取未完成。'}
+    return [int]$unique[0]
+}
+function Get-RosterSummaryIdentity($Lines){
+    $entries=Get-RosterMenuEntries $Lines
+    $nameLines=@($entries|Where-Object{$_.y-lt 55-and($null-eq$_.x-or$_.x-lt 340)});$name=Normalize-RosterText (($nameLines|ForEach-Object{$_.text})-join'')
+    $path=Get-RosterPath @($entries|Where-Object{$_.y-ge 55-and$_.y-lt 105})
+    if(-not$name){throw '角色名称未识别，读取未完成。'}
+    return @{name=$name;path=$path}
+}
+function Get-RosterSummaryObservation($Lines){
+    $identity=Get-RosterSummaryIdentity $Lines;$level=Get-RosterLevel @($Lines|Where-Object{$_.y-ge 105-and$_.y-lt 180})
+    return @{name=$identity.name;path=$identity.path;level=$level}
+}
 function ConvertFrom-RosterSummary($Lines,$Data,[bool]$TrailblazerConfirmed=$false){
-    $nameLines=@($Lines|Where-Object{$_.y-lt 55});$name=Normalize-RosterText (($nameLines|ForEach-Object{$_.text})-join'')
-    $path=Get-RosterPath @($Lines|Where-Object{$_.y-ge 55-and$_.y-lt 105})
-    $levelText=($Lines|Where-Object{$_.y-ge 105-and$_.y-lt 180}|ForEach-Object{$_.text})-join''
-    if(($levelText-replace '\s','') -notmatch '等级([0-9]{1,2})[/／]([0-9]{1,2})'){throw '角色等级未识别，无法确认这是已拥有角色的详情页。'}
-    $level=[int]$Matches[1];$max=[int]$Matches[2];if($level-lt 1-or$level-gt$max-or$max-gt 80){throw '角色等级不合法。'}
+    $observed=Get-RosterSummaryObservation $Lines;$name=$observed.name;$path=$observed.path;$level=$observed.level
     $candidates=@();foreach($entry in $Data.charNames.PSObject.Properties){
         if($entry.Name-notmatch '^[0-9]+$'){continue};$label=[string]$entry.Value.name
         if($label-match '^(.+)\s*[(（]([^()（）]+)[)）]$'){$baseName=$Matches[1].Trim();$form=$Matches[2];if($form-ne$path){continue}}else{$baseName=$label}
+        $rosterProfileEntry=$Data.profiles.PSObject.Properties[$entry.Name]
+        if($rosterProfileEntry){$expectedPath=@{Destruction='毁灭';Hunt='巡猎';Erudition='智识';Harmony='同谐';Nihility='虚无';Preservation='存护';Abundance='丰饶';Remembrance='记忆';Elation='欢愉'}[[string]$rosterProfileEntry.Value.path];if($expectedPath-and$expectedPath-cne$path){continue}}
         if((Normalize-RosterText $baseName)-ceq$name){$candidates+=@{id=$entry.Name;name=$label;rarity=[int]$entry.Value.rarity}}
     }
     if($TrailblazerConfirmed){
@@ -80,7 +104,11 @@ function ConvertFrom-RosterSummary($Lines,$Data,[bool]$TrailblazerConfirmed=$fal
     if($candidates.Count-ne 1){throw ('角色名未能唯一识别：'+$name+'，请重新读取。')}
     return @{id=$candidates[0].id;name=$candidates[0].name;rarity=$candidates[0].rarity;path=$path;level=$level}
 }
-function Test-RosterTrailblazerIntro($Lines){$text=Normalize-RosterText (($Lines|ForEach-Object{$_.text})-join'');return ($text-match'角色简介'-and$text-match'登上星穹列车'-and$text-match'星核带来的危机')}
+function Test-RosterTrailblazerIntro($Lines,[string]$Path=''){
+    $text=(Normalize-RosterText (($Lines|ForEach-Object{$_.text})-join''))-replace'[\p{P}\p{S}]',''
+    if($text-notmatch'角色简介'){return $false}
+    return ($text-match'登上星穹列车'-and$text-match'星核带来的危机')
+}
 function Get-RosterDigest([string]$Uid,$Characters){
     $ids=@($Characters|ForEach-Object{[string]$_.id}|Sort-Object -Unique);$bytes=[Text.Encoding]::UTF8.GetBytes($Uid+':'+($ids-join','));$sha=[Security.Cryptography.SHA256]::Create()
     try{return [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-','').ToLowerInvariant()}finally{$sha.Dispose()}

@@ -4,12 +4,21 @@ function Test-RosterRailPosition($Left,$Right){
     for($i=0;$i-lt$a.Count;$i++){if([Math]::Abs($a[$i]-$b[$i])-gt 4){return $false}}
     return $true
 }
-function Read-RosterRegion($Bitmap,$Rect,[string]$Name){
+function Read-RosterRegion($Bitmap,$Rect,[string]$Name,[int]$Mode=0,[switch]$SplitFields){
     $b=[RelicNative]::Crop($Bitmap,$Rect.x,$Rect.y,$Rect.width,$Rect.height)
     try{
         if($Name-eq'summary'){
             $g=[Drawing.Graphics]::FromImage($b);try{$g.FillRectangle([Drawing.Brushes]::Black,4,8,32,85)}finally{$g.Dispose()}
-            return ,(Read-RosterMappedRegion $b @{x=0;y=0;width=$b.Width;height=$b.Height} 'summary' 0)
+            $b.Save((Join-Path $JobDirectory 'roster-summary.png'),[Drawing.Imaging.ImageFormat]::Png)
+            if(-not$SplitFields){return ,(Read-RosterMappedRegion $b @{x=0;y=0;width=$b.Width;height=$b.Height} 'summary-full' $Mode)}
+            $result=@()
+            foreach($field in @(@{name='name';x=0;y=0;width=340;height=55},@{name='path';x=35;y=55;width=200;height=50},@{name='level';x=0;y=105;width=340;height=75})){
+                $part=Read-RosterMappedRegion $b $field ('summary-'+$field.name) $Mode;foreach($line in $part){$result+=,$line}
+            }
+            return ,$result
+        }
+        if($Name-eq'intro'){
+            return ,(Read-RosterMappedRegion $b @{x=0;y=0;width=$b.Width;height=$b.Height} $Name $Mode)
         }
         $file=Join-Path $JobDirectory ('roster-'+$Name+'.png');$b.Save($file,[Drawing.Imaging.ImageFormat]::Png);return ,(Read-MarkerOcr $file)
     }finally{$b.Dispose()}
@@ -68,24 +77,42 @@ function Wait-RosterDetailPage {
     throw '角色详情页未能稳定识别，请查看本次角色读取记录。'
 }
 function Read-RosterCharacter {
-    $last=$null
-    for($retry=0;$retry-lt 6;$retry++){
-        Check-Stop;$frame=[RelicNative]::Capture($window)
+    $last=$null;$parseError=$null;$unknownSignature='';$unknownRepeats=0;$unknownObservation=$null;$unknownStable=$null
+    for($retry=0;$retry-lt 12;$retry++){
+        $strategy=[int][Math]::Floor($retry/2);$summaryMode=[int][Math]::Floor($strategy/2);$splitFields=($strategy%2-eq 1);Check-Stop;$frame=[RelicNative]::Capture($window)
         try{
             $detail=Read-RosterDetailFrame $frame
-            if($detail.valid){$lines=Read-RosterRegion $frame @{x=1480;y=112;width=410;height=180} 'summary'}else{$lines=$null;$last=$null}
+            if($detail.valid){$lines=Read-RosterRegion $frame @{x=1480;y=112;width=410;height=180} 'summary' $summaryMode -SplitFields:$splitFields}else{$lines=$null;$last=$null}
         }finally{$frame.Dispose()}
-        if(-not$lines){Start-Sleep -Milliseconds 250;continue}
-        try{$item=ConvertFrom-RosterSummary $lines $data}catch{$item=$null;$parseError=$_;$last=$null}
-        if($item){if($last-and$last.id-ceq$item.id-and$last.level-eq$item.level){return $item};$last=$item}
+        if(-not$lines){$unknownRepeats=0;$unknownSignature='';Start-Sleep -Milliseconds 250;continue}
+        try{$item=ConvertFrom-RosterSummary $lines $data}catch{
+            $item=$null;$parseError=$_;$last=$null
+            if($_.Exception.Message-like'角色名未能唯一识别*'){
+                $unknownObservation=Get-RosterSummaryObservation $lines;$signature=$unknownObservation.name+'|'+$unknownObservation.path+'|'+$unknownObservation.level
+                if($signature-ceq$unknownSignature){$unknownRepeats++}else{$unknownSignature=$signature;$unknownRepeats=1}
+                if($unknownRepeats-ge 2){$unknownStable=@{lines=$lines;observed=$unknownObservation;mode=$summaryMode;split=$splitFields}}
+            }else{$unknownRepeats=0;$unknownSignature=''}
+        }
+        if($item){$unknownStable=$null;$unknownRepeats=0;$unknownSignature='';if($last-and$last.id-ceq$item.id-and$last.level-eq$item.level){return $item};$last=$item}
         Start-Sleep -Milliseconds 200
     }
-    if(-not$lines){throw '切换角色后页面未能稳定识别，读取未完成。'}
+    if(-not$unknownStable){if(-not$lines){throw '切换角色后页面未能稳定识别，读取未完成。'};if($parseError){throw $parseError};throw '角色名称或等级持续变化，未得到稳定结果。'}
+    $lines=$unknownStable.lines;$unknownObservation=$unknownStable.observed
     # The protagonist can have a custom nickname. Confirm its information text; never guess by name/path.
     Check-Stop;[RelicNative]::ClickVerifiedControl($window,243,623);Start-Sleep -Milliseconds 350
-    $frame=[RelicNative]::Capture($window);try{$intro=Read-RosterRegion $frame @{x=1480;y=330;width=410;height=230} 'intro'}finally{$frame.Dispose()}
-    Check-Stop;[RelicNative]::ClickVerifiedControl($window,243,155);Start-Sleep -Milliseconds 350
-    if(Test-RosterTrailblazerIntro $intro){return ConvertFrom-RosterSummary $lines $data $true}
+    $confirmed=$false
+    try{
+        foreach($mode in @(0,1,2)){
+            Check-Stop;$frame=[RelicNative]::Capture($window)
+            try{
+                $current=Get-RosterSummaryIdentity (Read-RosterRegion $frame @{x=1480;y=112;width=410;height=180} 'summary' $unknownStable.mode -SplitFields:$unknownStable.split)
+                if($current.name-cne$unknownObservation.name-or$current.path-cne$unknownObservation.path){throw '角色信息在简介核验期间发生变化，读取未完成。'}
+                $intro=Read-RosterRegion $frame @{x=1480;y=330;width=410;height=230} 'intro' $mode
+            }finally{$frame.Dispose()}
+            if(Test-RosterTrailblazerIntro $intro $unknownObservation.path){$confirmed=$true;break}
+        }
+    }finally{Check-Stop;[RelicNative]::ClickVerifiedControl($window,243,155);Start-Sleep -Milliseconds 350}
+    if($confirmed){return ConvertFrom-RosterSummary $lines $data $true}
     if($parseError){throw $parseError};throw '角色名称或等级持续变化，未得到稳定结果。'
 }
 function Select-RosterAvatar([int]$X){
