@@ -2,7 +2,7 @@
 
 Windows 简体中文客户端的遗器整理工具。按你勾选的五星角色使用 Fribbels 权重评分，低分自动解锁并标记弃置，分解由玩家确认。
 
-**[下载 v1.6.5 测试版：EXE＋中文说明](https://github.com/piqiumanager/hsr-relic-manager/releases/download/v1.6.5/hsr-relic-manager-v1.6.5-windows.zip)** · [发布页](https://github.com/piqiumanager/hsr-relic-manager/releases/tag/v1.6.5)
+**[下载 v1.6.6 测试版：EXE＋中文说明](https://github.com/piqiumanager/hsr-relic-manager/releases/download/v1.6.6/hsr-relic-manager-v1.6.6-windows.zip)** · [发布页](https://github.com/piqiumanager/hsr-relic-manager/releases/tag/v1.6.6)
 
 ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 Python、Node 或另下素材。
 

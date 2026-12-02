@@ -88,11 +88,15 @@ function Get-MarkerStatus {
     $file=Join-Path $script:markerJob.directory 'status.json';$state=$null;$exited=$false
     try{$exited=$script:markerJob.process.HasExited}catch{}
     if(Test-Path -LiteralPath $file){try{$state=ConvertFrom-Json (Read-LiveFile $file)}catch{}}
+    $detail=''
+    if($exited-and(-not$state-or$state.state-in @('starting','calibrating','running','awaitingScore'))){
+      $log=Join-Path $script:markerJob.directory 'failure.log'
+      try{if(Test-Path -LiteralPath $log){$detail=((Read-LiveFile $log)-split '\r?\n')[0]}}catch{}
+    }
     if($state){
       if($state.state-in @('starting','calibrating','running','awaitingScore')-and$exited){
         $state|Add-Member -NotePropertyName state -NotePropertyValue 'failed' -Force
-        $state.PSObject.Properties.Remove('request');$detail='';$log=Join-Path $script:markerJob.directory 'failure.log'
-        try{if(Test-Path -LiteralPath $log){$detail=([IO.File]::ReadAllText($log,$utf8)-split'\r?\n')[0]}}catch{}
+        $state.PSObject.Properties.Remove('request')
         $message=if($detail){'执行中断：'+$detail}else{'执行进程已退出，已确认标记 '+[int]$state.marked+' 件。请查看本次记录。'}
         $state|Add-Member -NotePropertyName message -NotePropertyValue $message -Force
       }
@@ -101,7 +105,10 @@ function Get-MarkerStatus {
       $state|Add-Member -NotePropertyName kind -NotePropertyValue $script:markerJob.kind -Force
       return $state
     }
-    if($exited){return @{state='failed';kind=$script:markerJob.kind;calibrated=$ready;message='执行进程已退出，尚未生成有效状态记录。请查看本次任务记录。'}}
+    if($exited){
+      $message=if($detail){'启动失败：'+$detail}else{'执行进程已退出，尚未生成有效状态记录。请查看本次任务记录。'}
+      return @{state='failed';kind=$script:markerJob.kind;calibrated=$ready;message=$message}
+    }
     return @{state='starting';kind=$script:markerJob.kind;calibrated=$ready;message='正在等待管理员授权并准备本机识别…'}
 }
 
@@ -273,6 +280,15 @@ function Start-Capture {
 
 function Stop-Capture {
     $c = $script:capture
+    if ($c -and $c.state -eq 'running' -and [IO.File]::Exists($c.output) -and -not (Test-CaptureRunning $c)) {
+        Capture-Status | Out-Null
+    }
+    if ($c -and $c.state -eq 'complete') {
+        return @{state='complete';message='背包已导出，正在载入。'}
+    }
+    if ($c -and $c.state -eq 'failed') {
+        return @{state='failed';message=$c.message}
+    }
     if ($c -and $c.state -eq 'running') {
         $c.state = 'stopped'
         $c.message = '已停止等待。这次结果不会载入，Reliquary 会自行退出。'
@@ -407,7 +423,7 @@ try {
                     if($script:markerJob){[IO.File]::WriteAllText((Join-Path $script:markerJob.directory 'stop'),'stop',$utf8)}
                     Send-Response $stream 200 (Json @{state='stopping';message='已请求停止，脚本会在下一次输入前停下。'})
                 } elseif ($route -eq '/api/health' -and $method -eq 'GET') {
-                    Send-Response $stream 200 (Json @{state='ok';version='1.6.5';capture='Reliquary v0.20.0';scoring='Fribbels';marker='Chinese Windows OCR'})
+                    Send-Response $stream 200 (Json @{state='ok';version='1.6.6';capture='Reliquary v0.20.0';scoring='Fribbels';marker='Chinese Windows OCR'})
                 } elseif ($route -eq '/api/exit' -and $method -eq 'POST') {
                     Send-Response $stream 200 (Json @{state='closing'})
                     if($script:markerJob){[IO.File]::WriteAllText((Join-Path $script:markerJob.directory 'stop'),'stop',$utf8)}

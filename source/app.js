@@ -1,6 +1,6 @@
 (() => {
  'use strict';const E=RelicEngine,$=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- let rosterSelection=globalThis.LOCAL_CONFIG?.roster,roster=AccountRoster.valid(rosterSelection),bagReady=globalThis.LOCAL_CONFIG?.bagReady===true,imported=null,result=null,settings=AccountRoster.settings(),busy=false,running=false,watching=false,upgradePlan=null,stopping=false,startPending=false,markedInRun=null,lastLivePass=null,scoreAbort=new AbortController(),stopError='';const answeredScores=new Set();
+ let rosterSelection=globalThis.LOCAL_CONFIG?.roster,roster=AccountRoster.valid(rosterSelection),bagReady=globalThis.LOCAL_CONFIG?.bagReady===true,imported=null,result=null,settings=AccountRoster.settings(),busy=false,running=false,watching=false,upgradePlan=null,stopping=false,startPending=false,capturingFast=false,markedInRun=null,lastLivePass=null,scoreAbort=new AbortController(),stopError='';const answeredScores=new Set();
  try{const saved=JSON.parse(localStorage.getItem('hsr-relic-settings-v1')||'null');if(saved)settings=AccountRoster.settings({...settings,...saved});}catch{}
  const decisionName=r=>r.discarded===true?'已标记弃置':r.universalProtection?'通用高速保留':names[E.status(r)];
  const names={keep:'高分保留',upgrade:'高潜力胚子',discard:'待标记弃置',review:'受保护 / 数据异常'};
@@ -22,8 +22,7 @@
  async function loadFile(file){if(!file)return;if(file.size>45*1024*1024)throw Error('文件请控制在 45 MB 内。');markedInRun=null;const next=E.parse(await file.text());if(next.session)throw Error('请导入原始背包 JSON。');imported=next;result=null;render();if(!roster){message('背包已导入。勾选五星角色后会自动评分。','背包已导入');return;}await analyze();message('背包已导入并评分。','评分完成');}
 
  function focusGame(){globalThis.chrome?.webview?.postMessage('focus-game');}
- async function startLive(preview,upgrade=false){if(busy||running||watching)return;if(!preview){if(!roster){showRoster();return;}if(!bagReady){message('请先读取背包。','准备就绪');return;}}else bagReady=false;running=true;stopping=false;startPending=true;markedInRun=preview?null:0;answeredScores.clear();lastLivePass=null;scoreAbort=new AbortController();stopError='';imported=E.parse({source:'当前游戏画面',relics:[],characters:roster?.characters||[]});result=!preview&&roster?{rows:[],diagnostics:{scored:0,total:0,protected:0,unscored:0,issues:{}},settings}:null;render();try{focusGame();await new Promise(r=>setTimeout(r,150));if(stopping){startPending=false;running=false;message('已停止。','已停止');controls();return;}await api('live/start',{settings,previewOnly:preview,upgrade});startPending=false;if(stopping)await api('marker/stop',{});message(stopping?'正在停止…':preview?'正在读取背包。':upgrade?'逐件评分，每次强化 +3 后重新判断，低于 80 标记弃置。':'开始筛选并标记，未满级看平均潜力，+15 看当前分。','正在读取');watch();}catch(e){startPending=false;running=false;message(e.message,'无法开始');controls();}}
- let capturingFast=false;
+ async function startLive(preview,upgrade=false){if(busy||running||watching)return;if(!preview){if(!roster){showRoster();return;}if(!bagReady){message('请先读取背包。','准备就绪');return;}}else bagReady=false;running=true;stopping=false;startPending=true;markedInRun=preview?null:0;answeredScores.clear();lastLivePass=null;scoreAbort=new AbortController();stopError='';if(preview){imported=null;result=null;}render();try{focusGame();await new Promise(r=>setTimeout(r,150));if(stopping){startPending=false;running=false;message('已停止。','已停止');controls();return;}await api('live/start',{settings,previewOnly:preview,upgrade});startPending=false;if(stopping)await api('marker/stop',{});message(stopping?'正在停止…':preview?'正在读取背包。':upgrade?'逐件评分，每次强化 +3 后重新判断，低于 80 标记弃置。':'开始筛选并标记，未满级看平均潜力，+15 看当前分。','正在读取');watch();}catch(e){startPending=false;running=false;message(e.message,'无法开始');controls();}}
  async function capture(){
   if(busy||running||watching)return;
   capturingFast=running=startPending=true;
@@ -38,11 +37,6 @@
    else message(started.message,'等待进入游戏');
    for(;;){
     const status=await api('capture/status');
-    if(stopping){
-     if(status.state==='running'){await new Promise(r=>setTimeout(r,500));continue;}
-     message('已停止等待。','已停止');
-     return;
-    }
     if(status.state==='complete'){
      imported=E.parse(status.data);
      imported.captureId=status.captureId;
@@ -55,17 +49,21 @@
      message(!roster?'背包已读取，勾选五星角色后自动评分。':bagReady?'背包已读取并评分。':'背包已评分。游戏窗口已变化，开始标记前请重新读取。','已完成');
      return;
     }
+    if(status.state==='stopped'){
+     message('已停止等待。','已停止');
+     return;
+    }
     if(status.state!=='running')throw Error(status.message||'Reliquary 没有返回背包。');
     await new Promise(r=>setTimeout(r,500));
    }
   }catch(e){message(e.message,'背包读取失败');}
   finally{capturingFast=running=startPending=stopping=false;render();}
  }
- async function liveScore(s){if(stopping||scoreAbort.signal.aborted)return;const q=s.request;if(!q||answeredScores.has(q.requestId))return;if(!q.inventoryOnly&&q.pass!==undefined&&q.pass!==lastLivePass){lastLivePass=q.pass;imported=E.parse({source:'当前游戏画面',relics:[],characters:roster?.characters||[]});result={rows:[],diagnostics:{scored:0,total:0,protected:0,unscored:0,issues:{}},settings};}let a;try{a=await LiveFlow.score(q,settings,{signal:scoreAbort.signal});}catch(e){a={requestId:q.requestId,action:e.fatal?'stop':'skip',verified:false,raw:{_uid:q.relicId,rarity:0},reason:e.message};}
+ async function liveScore(s){if(stopping||scoreAbort.signal.aborted)return;const q=s.request;if(!q||answeredScores.has(q.requestId))return;if(!q.inventoryOnly&&(q.pass??0)!==lastLivePass){lastLivePass=q.pass??0;imported=E.parse({source:'当前游戏画面',relics:[],characters:roster?.characters||[]});result={rows:[],diagnostics:{scored:0,total:0,protected:0,unscored:0,issues:{}},settings};}let a;try{a=await LiveFlow.score(q,settings,{signal:scoreAbort.signal});}catch(e){a={requestId:q.requestId,action:e.fatal?'stop':'skip',verified:false,raw:{_uid:q.relicId,rarity:0},reason:e.message};}
  if(stopping||scoreAbort.signal.aborted)return;if(q.intent&&q.intent!=='score'&&q.intent!=='upgrade-after'){a={requestId:a.requestId,targetCharacterId:a.targetCharacterId,action:a.action,verified:a.verified,averagePotential:a.averagePotential,currentScore:a.currentScore,averageLower:a.averageLower,currentLower:a.currentLower,unlockFirst:a.unlockFirst,targetLevel:a.targetLevel,observation:a.observation,reason:a.reason};}await api('live/decision',a);answeredScores.add(q.requestId);if(q.inventoryOnly){if(a.raw?.rarity===5){imported??=E.parse({source:'当前游戏画面',relics:[]});imported.root.relics.push(a.raw);}render();return;}if(q.intent&&q.intent!=='score'&&q.intent!=='upgrade-after')return;if(!imported||!result){imported=E.parse({source:'当前游戏画面',relics:[],characters:roster?.characters||[]});result={rows:[],diagnostics:{scored:0,total:0,protected:0,unscored:0,issues:{}},settings};}const prior=imported.root.relics.findIndex(r=>r._uid===q.relicId);if(prior>=0)imported.root.relics[prior]=a.raw;else imported.root.relics.push(a.raw);const ri=result.rows.findIndex(r=>r.id===q.relicId);if(a.row){if(ri>=0)result.rows[ri]=a.row;else result.rows.push(a.row);}else if(ri>=0)result.rows.splice(ri,1);result.diagnostics.scored=result.rows.filter(r=>r.scores.length).length;result.diagnostics.protected=result.rows.filter(r=>r.status==='review').length;result.diagnostics.unscored=imported.root.relics.filter(r=>r.rarity!==5).length;result.diagnostics.total=imported.root.relics.length;render();}
  function drawMarker(s){if(s.kind==='live'&&s.preview!==true&&Number.isFinite(s.marked)){markedInRun=s.marked;$('low').textContent=s.marked;}running=['starting','running','awaitingScore'].includes(s.state);message(s.message||'正在标记…',running?(s.kind==='live'?(s.preview?(s.inventoryOnly?'正在读取背包':'只读评分'):s.upgrade?'正在逐次强化':'正在筛选并标记'):'正在强化'):({complete:'已完成',partial:s.upgrade?'未全部完成':'部分未识别',stopped:'已停止',failed:s.preview?'背包读取失败':s.kind==='upgrade'||s.upgrade?'强化失败':'标记失败'}[s.state]||'准备就绪'));if(running&&scoreAbort.signal.aborted)message(stopError?'停止请求未确认，请重试停止或按 F8。'+stopError:'正在停止…','正在停止');if(s.scanned&&s.inventoryCount)$('progress').value=Math.min(1,s.scanned/s.inventoryCount);if(!running)$('progress').value=s.state==='complete'?1:0;controls();}
  async function scoreRequest(s){if(stopping||scoreAbort.signal.aborted)return;if(!s.request||answeredScores.has(s.request.requestId))return;if(!upgradePlan)upgradePlan=await api('upgrade/plan');let answer;try{answer=UpgradeFlow.scoreObservation(s.request,upgradePlan);}catch(e){answer={requestId:s.request.requestId,action:'stop',reason:e.message};}if(stopping||scoreAbort.signal.aborted)return;await api('upgrade/decision',answer);answeredScores.add(s.request.requestId);}
- async function watch(){if(watching)return;watching=true;try{for(;;){const s=await api('marker/status');drawMarker(s);if(running&&s.kind==='upgrade'&&s.request)await scoreRequest(s);if(running&&s.kind==='live'&&s.request)await liveScore(s);if(s.kind==='upgrade'&&!running&&!s.preview&&imported&&(s.confirmedSteps>0||s.marked>0)){imported.captureId=null;result=null;render();}if(!running){if(s.kind==='live'){const saved=await api('live/snapshot');bagReady=saved.ready===true;if(saved.data){imported=E.parse(saved.data);imported.captureId=saved.captureId;result=null;if(!roster){render();drawMarker({...s,message:(s.message||'背包已读取。')+' 勾选五星角色后可评分。'});break;}imported=AccountRoster.bind(imported,roster);result=await E.analyze(imported,settings);render();if(s.upgrade&&s.state==='complete'&&(saved.state==='partial'||imported.root.metadata?.partial||unfinishedRows().length))drawMarker({...s,state:'partial',message:'还有未完成或未检查的项目，请查看明细后重新运行。'});else drawMarker(s);}}break;}await new Promise(r=>setTimeout(r,s.kind==='live'?180:1000));}}catch(e){running=false;stopping=true;try{await api('marker/stop',{});}catch{}message(e.message,'操作中断');controls();}finally{watching=false;controls();}}
+ async function watch(){if(watching)return;watching=true;try{for(;;){const s=await api('marker/status');drawMarker(s);if(running&&s.kind==='upgrade'&&s.request)await scoreRequest(s);if(running&&s.kind==='live'&&s.request)await liveScore(s);if(s.kind==='upgrade'&&!running&&!s.preview&&imported&&(s.confirmedSteps>0||s.marked>0)){imported.captureId=null;result=null;render();}if(!running){if(s.kind==='live'){const saved=await api('live/snapshot');bagReady=saved.ready===true;if(saved.data&&(saved.data.relics?.length||s.state==="complete")){imported=E.parse(saved.data);imported.captureId=saved.captureId;result=null;if(!roster){render();drawMarker({...s,message:(s.message||'背包已读取。')+' 勾选五星角色后可评分。'});break;}imported=AccountRoster.bind(imported,roster);result=await E.analyze(imported,settings);render();if(s.upgrade&&s.state==='complete'&&(saved.state==='partial'||imported.root.metadata?.partial||unfinishedRows().length))drawMarker({...s,state:'partial',message:'还有未完成或未检查的项目，请查看明细后重新运行。'});else drawMarker(s);}}break;}await new Promise(r=>setTimeout(r,s.kind==='live'?180:1000));}}catch(e){running=false;stopping=true;try{await api('marker/stop',{});}catch{}message(e.message,'操作中断');controls();}finally{watching=false;controls();}}
  async function mark(){return startLive(false,$('mode').value==='upgrade');}
  function dialog(title,html){$('dialogTitle').textContent=title;$('dialogBody').innerHTML=html;$('dialog').showModal();}
  function details(){if(!result)return;dialog('遗器评分明细',`<div class="detail-tools"><input id="detailSearch" placeholder="搜索套装、角色、结果或原因"><button id="exportBtn">导出评分</button></div><div class="sort-tools" aria-label="评分排序"><button id="sort-current" class="selected">当前分 ↓</button><button id="sort-average">平均潜力</button><button id="sort-best">理论上限</button></div><p class="detail-summary">已评分 ${result.diagnostics.scored} / ${result.diagnostics.total} 件。受保护不等于没有评分。</p><div class="table-wrap"><table><thead><tr><th>遗器</th><th>适配五星</th><th>当前</th><th>平均潜力</th><th>上限</th><th>结果与原因</th></tr></thead><tbody id="detailRows"></tbody></table></div>`);
@@ -120,7 +118,11 @@
   if(stopping)return;
   stopping=true;stopError='';scoreAbort.abort();controls();
   if(startPending){message('正在停止…');return;}
-  try{message((await api(capturingFast?'capture/stop':'marker/stop',{})).message);}
+  const fast=capturingFast;
+  try{
+   const response=await api(fast?'capture/stop':'marker/stop',{});
+   if(!fast||running&&capturingFast)message(response.message);
+  }
   catch(e){
    stopping=false;stopError=e.message;
    message((capturingFast?'停止请求未确认，请重试。':'停止请求未确认，请重试停止或按 F8。')+e.message,'正在停止');

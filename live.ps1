@@ -298,14 +298,18 @@ function Invoke-LiveTraversal {
 }
 
 try{
-    [IO.Directory]::CreateDirectory($JobDirectory)|Out-Null;Save-State 'starting' '正在连接当前游戏，无需重新登录。'
+    . (Join-Path $base 'live-core.ps1')
+    [IO.Directory]::CreateDirectory($JobDirectory)|Out-Null
+    Save-State 'starting' '正在连接当前游戏…'
+    if(Test-Path -LiteralPath $stopPath){throw(New-Object OperationCanceledException('已停止现场扫描。'))}
+    $plan=ConvertFrom-Json ([IO.File]::ReadAllText($PlanPath,$utf8))
+    if(($plan.upgrade-eq$true)-ne[bool]$Upgrade){throw '强化任务参数不一致。'}
     Add-Type -AssemblyName System.Drawing;Add-Type -AssemblyName System.Windows.Forms
     Add-Type -Path (Join-Path $base 'marker-native.cs') -ReferencedAssemblies System.Drawing,System.Windows.Forms
-    . (Join-Path $base 'marker-core.ps1');. (Join-Path $base 'layout-1080.ps1');. (Join-Path $base 'live-core.ps1');. (Join-Path $base 'upgrade-core.ps1');. (Join-Path $base 'enhancement-actions.ps1');. (Join-Path $base 'roster-core.ps1');. (Join-Path $base 'roster-menu.ps1');. (Join-Path $base 'roster-navigation.ps1')
+    . (Join-Path $base 'marker-core.ps1');. (Join-Path $base 'layout-1080.ps1');. (Join-Path $base 'upgrade-core.ps1');. (Join-Path $base 'enhancement-actions.ps1');. (Join-Path $base 'roster-core.ps1');. (Join-Path $base 'roster-menu.ps1');. (Join-Path $base 'roster-navigation.ps1')
     [RelicNative]::SetProcessDPIAware()|Out-Null;Initialize-MarkerOcr
     $window=[RelicNative]::FindGame();$layout=Get-RelicLayout1080 $window.Width $window.Height
-    $plan=ConvertFrom-Json ([IO.File]::ReadAllText($PlanPath,$utf8));$data=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $base 'source/data.json'),$utf8))
-    if(($plan.upgrade-eq$true)-ne[bool]$Upgrade){throw '强化任务参数不一致。'}
+    $data=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $base 'source/data.json'),$utf8))
     $materialHeader=@{x=1320;y=450;width=575;height=230};$materialSlots=@{x=1330;y=650;width=565;height=295};$rulesRegion=@{x=950;y=180;width=940;height=800};$levelRow=@{x=1350;y=115;width=545;height=80}
     $state.gameSession=Get-LiveGameSession $window
     if($plan.inventoryOnly-eq$true){

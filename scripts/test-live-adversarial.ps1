@@ -33,4 +33,30 @@ $script:markerJob=@{kind='live';directory=$job;process=[pscustomobject]@{HasExit
 [IO.File]::WriteAllText((Join-Path $job 'status.json'),(ConvertTo-Json @{state='awaitingScore';marked=2;request=@{requestId='stale'}} -Compress),$utf8)
 [IO.File]::WriteAllText((Join-Path $job 'failure.log'),"Original worker error`nstack trace",$utf8)
 $dead=Get-MarkerStatus;Assert ($dead.state-eq'failed'-and$dead.message-match'Original worker error'-and-not$dead.request) 'An exited worker reports its real error and removes the obsolete request'
+[IO.File]::Delete((Join-Path $job 'status.json'))
+$dead=Get-MarkerStatus;Assert ($dead.state-eq'failed'-and$dead.message-match'Original worker error') 'A cold-start failure reports the failure log before status exists'
+
+# Execute the actual script in clean Windows PowerShell processes. Only copy the
+# entry point and status module so native input cannot load even on regression.
+$isolated=Join-Path $job 'isolated'
+[IO.Directory]::CreateDirectory($isolated)|Out-Null
+foreach($name in @('live.ps1','live-core.ps1')){Copy-Item -LiteralPath (Join-Path $root $name) -Destination $isolated}
+$entry=Join-Path $isolated 'live.ps1'
+foreach($upgrade in @($false,$true)){
+    $cold=Join-Path $isolated ('startup-'+$upgrade)
+    [IO.Directory]::CreateDirectory($cold)|Out-Null
+    $planFile=Join-Path $cold 'plan.json'
+    # An incompatible plan must stop before trying to open a game window.
+    [IO.File]::WriteAllText($planFile,(ConvertTo-Json @{upgrade=(-not $upgrade)}),$utf8)
+    $cmd=@('-NoProfile','-ExecutionPolicy','Bypass','-File',$entry,'-JobDirectory',$cold,'-PlanPath',$planFile)
+    if($upgrade){$cmd+='-Upgrade'}
+    & powershell.exe @cmd
+    Assert ($LASTEXITCODE-eq 1) 'Cold-start invalid plan exits with failure'
+    $status=ConvertFrom-Json (Read-LiveFile (Join-Path $cold 'status.json'))
+    Assert ($status.state-eq'failed'-and$status.message-match'强化任务参数不一致') 'First status write works in the actual worker entry point'
+    [IO.File]::WriteAllText((Join-Path $cold 'stop'),'stop',$utf8)
+    & powershell.exe @cmd
+    $status=ConvertFrom-Json (Read-LiveFile (Join-Path $cold 'status.json'))
+    Assert ($LASTEXITCODE-eq 0-and$status.state-eq'stopped') 'Pre-start cancellation performs a clean status transition'
+}
 Write-Output ('Adversarial identity/decision checks passed: '+$checks+'; no native input or window access.')

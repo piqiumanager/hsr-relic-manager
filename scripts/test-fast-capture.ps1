@@ -1,4 +1,4 @@
-﻿param([string]$RecordedExport = '')
+﻿param([string]$RecordedExport = '',[int]$ExpectedFiveStars=2820)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $root 'live-core.ps1')
@@ -24,7 +24,7 @@ try {
     Assert-Case (@(Get-ChildItem -LiteralPath $dataBase -Filter '*.tmp').Count -eq 0) 'Atomic writer left temporary files'
     $script:fixtureSession = '100:200:300'
     $archive = '{"metadata":{"uid":"100000000"},"relics":[{"rarity":5}]}'
-    foreach ($scenario in @('complete','changed','stopped','invalid','no-uid','timeout','waiting')) {
+    foreach ($scenario in @('complete','changed','stopped','invalid','no-uid','timeout','waiting','stop-after-export')) {
         $script:liveBag = $null
         $output = Join-Path $pending ($scenario+'.json')
         $script:capture = @{id=$scenario;state='running';session=$fixtureSession;started=Get-Date;output=$output;process=@{HasExited=$true;ExitCode=0}}
@@ -42,6 +42,9 @@ try {
             }
             Write-LiveFile $output $content
         }
+        if ($scenario -eq 'stop-after-export') {
+            Assert-Case ((Stop-Capture).state -eq 'complete') 'A completed export takes priority over a late stop'
+        }
         $status = Capture-Status | ConvertFrom-Json
         $expected = switch ($scenario) {
             {$_ -in @('invalid','timeout')} { 'failed' }
@@ -50,8 +53,9 @@ try {
             default { 'complete' }
         }
         Assert-Case ($status.state -eq $expected) "Wrong outcome for $scenario"
-        Assert-Case ([bool]$status.ready -eq ($scenario -eq 'complete')) "Wrong ready state for $scenario"
-        Assert-Case ([bool]$script:liveBag -eq ($scenario -eq 'complete')) "Wrong session authorization for $scenario"
+        $expectedReady = $scenario -in @('complete','stop-after-export')
+        Assert-Case ([bool]$status.ready -eq $expectedReady) "Wrong ready state for $scenario"
+        Assert-Case ([bool]$script:liveBag -eq $expectedReady) "Wrong session authorization for $scenario"
         if ($scenario -eq 'complete') {
             Assert-Case ($status.data.relics.Count -eq 1) 'Batch result lost the relic'
             Assert-Case ((Get-LatestCapture | ConvertFrom-Json).data.relics.Count -eq 1) 'Saved export could not be reloaded'
@@ -65,7 +69,7 @@ try {
         $status = Capture-Status | ConvertFrom-Json
         Assert-Case ($status.state -eq 'complete' -and $status.ready) 'Recorded export not accepted'
         $count = @($status.data.relics | Where-Object {$_.rarity -eq 5}).Count
-        Assert-Case ($count -eq 2820) 'Recorded export lost five-star relics'
+        Assert-Case ($count -eq $ExpectedFiveStars) 'Recorded export lost five-star relics'
         Write-Output "Recorded Reliquary export: $count five-star relics accepted."
     }
     Write-Output 'Reliquary archive, timeout, cancellation, session binding and atomic status passed. Game input: 0.'
