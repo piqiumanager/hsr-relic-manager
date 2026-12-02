@@ -4,6 +4,19 @@ $ErrorActionPreference='Stop';$root=Split-Path $PSScriptRoot -Parent
 Initialize-MarkerOcr;Add-Type -AssemblyName System.Drawing;Add-Type -AssemblyName System.Windows.Forms
 Add-Type -Path (Join-Path $root 'marker-native.cs') -ReferencedAssemblies System.Drawing,System.Windows.Forms
 $scratch=Join-Path $root 'work/label-ocr';[IO.Directory]::CreateDirectory($scratch)|Out-Null;$checks=0
+foreach($test in @(
+    @{text=@('背 包','养 成 材 料');expected='other'},
+    @{text=@('背 包 遗 器');expected='relics'},
+    @{text=@('背 包','遗 器','光 锥');expected='unknown'},
+    @{text=@('背 包','遗 器','强 化');expected='blocked'},
+    @{text=@('背 包','遗 器 详 情');expected='blocked'},
+    @{text=@('背 包');expected='unknown'},
+    @{text=@('角 色 列 表');expected='unknown'}
+)){
+    $lines=@($test.text|ForEach-Object{@{text=$_}})
+    if((Get-LiveInventoryHeader $lines)-ne$test.expected){throw 'Wrong backpack header classification'}
+    $checks++
+}
 foreach($key in @($MarkerStatNames.Keys|Where-Object{$_-notin @('HP%','ATK%','DEF%')})){
     $label=$MarkerStatNames[$key];$b=New-Object Drawing.Bitmap(415,60);$g=[Drawing.Graphics]::FromImage($b)
     $g.Clear([Drawing.Color]::FromArgb(68,59,47));$font=New-Object Drawing.Font('Microsoft YaHei',22,[Drawing.FontStyle]::Regular,[Drawing.GraphicsUnit]::Pixel);$brush=New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(242,177,80));$g.DrawString($label,$font,$brush,10,8);$g.Dispose();$font.Dispose();$brush.Dispose()

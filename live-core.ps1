@@ -25,6 +25,20 @@ function ConvertFrom-LivePanel($Panel,$Subs,$Data,[double]$SubstatsTop,[switch]$
     if($active.Count-lt 3-or$active.Count-gt 4-or($active.Count+$preview.Count)-gt 4-or($levels[0]-ge 3-and($active.Count-ne 4-or$preview.Count-ne 0))){throw '副属性未完整识别。'}
     return @{set_id=$piece.setId;slot=$piece.part;rarity=5;level=$levels[0];mainstat=$mains[0].stat;mainstat_value=$mains[0].value;substats=$active;preview_substats=$preview;location=$(if($full-match'已装备|装备中'){'live-equipped'}else{''});pieceName=$piece.piece}
 }
+function Get-LiveInventoryHeader($Lines){
+    $tabs=@('遗器','光锥','养成材料','合成材料','消耗品','任务道具','贵重物')
+    $labels=@($Lines|ForEach-Object{Normalize-MarkerText $_.text})
+    if($labels-match'强化|详情|重掷'){return 'blocked'}
+    if($labels-contains'背包'){
+        $sections=@($labels|Where-Object{$_-in$tabs}|Select-Object -Unique)
+    }else{
+        # A single OCR line can contain both labels during the tab transition.
+        $sections=@($tabs|Where-Object{($labels-contains('背包'+$_))})
+    }
+    if($sections.Count-ne 1){return 'unknown'}
+    if($sections[0]-ceq'遗器'){return 'relics'}
+    return 'other'
+}
 function Get-LiveInventoryCount($Lines){
     $text=Normalize-MarkerText (($Lines|ForEach-Object{$_.text})-join'')
     if($text-match'遗器数量([0-9]{1,4})/3000'){$count=[int]$Matches[1];if($count-gt 3000){throw '遗器数量超过容量，识别无效。'};return $count}

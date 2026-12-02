@@ -5,13 +5,29 @@ $state=@{kind='live';state='starting';scanned=0;matched=0;marked=0;unlocked=0;at
 function Save-State([string]$Name,[string]$Message){$script:state.state=$Name;$script:state.message=$Message;[IO.File]::WriteAllText($statusPath+'.tmp',(ConvertTo-Json $script:state -Depth 30 -Compress),$utf8);Move-Item -LiteralPath ($statusPath+'.tmp') -Destination $statusPath -Force}
 function Check-Stop {if((Test-Path -LiteralPath $stopPath)-or[RelicNative]::StopPressed()){throw(New-Object OperationCanceledException('已停止现场扫描。'))}}
 function Read-Region($Bitmap,$Rect,[string]$Name){$b=[RelicNative]::Crop($Bitmap,$Rect.x,$Rect.y,$Rect.width,$Rect.height);try{$file=Join-Path $JobDirectory ($Name+'.png');$b.Save($file,[Drawing.Imaging.ImageFormat]::Png);return ,(Read-MarkerOcr $file)}finally{$b.Dispose()}}
-function Check-Inventory {
-    Check-Stop;$b=[RelicNative]::Capture($window);try{$lines=Read-Region $b $layout.header 'header';$t=Normalize-MarkerText (($lines|ForEach-Object{$_.text})-join'');return ($t-match'背包'-and$t-notmatch'强化|详情|重掷')}finally{$b.Dispose()}
+function Read-LiveInventoryHeader($Frame){
+    $header=Get-LiveInventoryHeader (Read-Region $Frame $layout.header 'header')
+    if($header-ne'unknown'){return $header}
+    # The gold bag icon sits immediately left of the title and can be joined
+    # to the small text by OCR. Re-read both labels without the icon.
+    foreach($mode in @(0,1)){
+        $lines=Read-RosterMappedRegion $Frame @{x=93;y=34;width=191;height=65} 'inventory-header' $mode
+        $header=Get-LiveInventoryHeader $lines
+        if($header-ne'unknown'){return $header}
+    }
+    return 'unknown'
+}
+function Check-Inventory([switch]$AnyTab){
+    Check-Stop;$frame=[RelicNative]::Capture($window)
+    try{
+        $header=Read-LiveInventoryHeader $frame
+        return ($header-eq'relics'-or($AnyTab-and$header-eq'other'))
+    }finally{$frame.Dispose()}
 }
 function Open-LiveInventory {
     $triedBackpack=$false
     for($attempt=0;$attempt-lt 5;$attempt++){
-        if(Check-Inventory){return}
+        if(Check-Inventory -AnyTab){return}
         Check-Stop;$frame=[RelicNative]::Capture($window)
         try{
             $menuKind=if([RelicNative]::HasRosterOverviewButton($frame)-or(Read-RosterGridFrame $frame)){'menu'}else{(Read-RosterMenuFrame $frame).kind}
@@ -26,8 +42,19 @@ function Open-LiveInventory {
         }
         Start-Sleep -Milliseconds 800
     }
-    if(Check-Inventory){return}
+    if(Check-Inventory -AnyTab){return}
     throw '未能打开背包，请回到游戏主界面后点击“读取背包”。'
+}
+function Open-LiveRelicTab {
+    if(Check-Inventory){return}
+    if(-not(Check-Inventory -AnyTab)){throw '背包画面已切换，请重新读取。'}
+    Check-Stop
+    [RelicNative]::ClickGrid($window,$layout.relicTab[0],$layout.relicTab[1])
+    for($retry=0;$retry-lt 5;$retry++){
+        Start-Sleep -Milliseconds 230
+        if(Check-Inventory){return}
+    }
+    throw '背包已经打开，但未能确认进入“遗器”页。'
 }
 function ConvertTo-OcrDataUrl($Bitmap){
     $stream=New-Object IO.MemoryStream
@@ -218,7 +245,9 @@ function Save-LiveFailure($ErrorRecord){
     try{[IO.File]::WriteAllText((Join-Path $JobDirectory 'failure.log'),$trace,$utf8)}catch{}
     try{Save-Snapshot}catch{try{[IO.File]::AppendAllText((Join-Path $JobDirectory 'failure.log'),"`n快照保存失败："+$_.Exception.Message,$utf8)}catch{}}
     if($failure-is[OperationCanceledException]){Save-State 'stopped' $failure.Message;return 0}
-    Save-State 'failed' ($failure.Message+' 已确认标记 '+$state.marked+' 件，已核实强化 '+[int]$state.confirmedSteps+' 次。');return 1
+    $message=$failure.Message
+    if(-not$PreviewOnly){$message+=' 已确认标记 '+$state.marked+' 件，已核实强化 '+[int]$state.confirmedSteps+' 次。'}
+    Save-State 'failed' $message;return 1
 }
 
 function Invoke-LiveTraversal {
@@ -284,7 +313,7 @@ try{
         Assert-RosterAccount $plan.accountUid
     }
     Open-LiveInventory
-    [RelicNative]::ClickGrid($window,$layout.relicTab[0],$layout.relicTab[1]);Start-Sleep -Milliseconds 450
+    Open-LiveRelicTab
     [RelicNative]::ClickGrid($window,$layout.allTab[0],$layout.allTab[1]);Start-Sleep -Milliseconds 300
     if($plan.inventoryOnly-eq$true){
         $uid=Read-LiveInventoryAccount

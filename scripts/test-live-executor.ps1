@@ -5,6 +5,12 @@ Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System;using System.Drawing;
 public static class RelicNative {
  public static string Screen,Keys="";
+ public static int RelicTabClicks;
+ public static bool AcceptRelicTab=true;
+ public static void ClickGrid(object w,int x,int y){
+  RelicTabClicks++;
+  if(Screen=="bag-other"&&AcceptRelicTab&&x==826&&y==65)Screen="bag";
+ }
  public static bool HasRosterOverviewButton(Bitmap b){return Screen=="detail";}
  public static void TapNavigation(object w,string key){
   Keys+=key+",";
@@ -58,16 +64,25 @@ function Mark-LiveRelic($raw){$script:state.marked++;$script:applied++}
 $script:records=New-Object 'Collections.Generic.List[object]';$script:state=@{scanned=1;matched=0;marked=0;unrecognized=0;skipped=0};$script:applied=0;$PreviewOnly=$true
 Process-LiveRecord $template;Assert ($script:applied-eq 0-and$script:state.matched-eq 1) 'Preview cannot apply a discard decision'
 $PreviewOnly=$false;Process-LiveRecord $template;Assert ($script:applied-eq 1-and$script:state.marked-eq 1) 'Active mode applies exactly one verified discard'
-function Check-Inventory {return [RelicNative]::Screen-eq'bag'}
+function Check-Inventory([switch]$AnyTab) {return ([RelicNative]::Screen-eq'bag'-or($AnyTab-and[RelicNative]::Screen-eq'bag-other'))}
 function Read-RosterGridFrame($frame){if([RelicNative]::Screen-eq'grid'){return @{cards=@(1)}}}
 function Read-RosterMenuFrame($frame){return @{kind=$(if([RelicNative]::Screen-eq'phone'){'menu'}elseif([RelicNative]::Screen-eq'login'){'login'}else{'unknown'})}}
 function Start-Sleep {}
-foreach($case in @(@('bag',''),@('main','B,'),@('phone','Escape,B,'),@('grid','Escape,Escape,B,'))){
+foreach($case in @(@('bag',''),@('bag-other',''),@('main','B,'),@('phone','Escape,B,'),@('grid','Escape,Escape,B,'))){
     [RelicNative]::Screen=$case[0];[RelicNative]::Keys=''
     Open-LiveInventory
-    Assert ([RelicNative]::Screen-eq'bag'-and[RelicNative]::Keys-ceq$case[1]) ('Bag navigation from '+$case[0])
+    Assert ((Check-Inventory -AnyTab)-and[RelicNative]::Keys-ceq$case[1]) ('Bag navigation from '+$case[0])
 }
 [RelicNative]::Screen='login';[RelicNative]::Keys='';$bad=$false
 try{Open-LiveInventory}catch{$bad=$true}
 Assert ($bad-and[RelicNative]::Keys-eq'') 'Login screen receives no input'
+$layout.relicTab=@(826,65)
+[RelicNative]::Screen='bag-other'; [RelicNative]::RelicTabClicks=0
+Open-LiveRelicTab
+Assert ([RelicNative]::Screen-eq'bag'-and[RelicNative]::RelicTabClicks-eq 1) 'An open bag on the materials page is switched to relics once'
+Open-LiveRelicTab
+Assert ([RelicNative]::RelicTabClicks-eq 1) 'An already open relics page receives no click'
+[RelicNative]::Screen='bag-other';[RelicNative]::AcceptRelicTab=$false;$bad=$false
+try{Open-LiveRelicTab}catch{$bad=$_.Exception.Message-like'*确认进入*'}
+Assert ($bad-and[RelicNative]::RelicTabClicks-eq 2) 'No further action after the relic tab click fails to change the header'
 Write-Output ('Actual live worker function checks passed: '+$script:checks+'; native input is an in-memory double, real game input: 0')
