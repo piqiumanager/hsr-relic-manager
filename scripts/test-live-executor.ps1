@@ -85,4 +85,16 @@ Assert ([RelicNative]::RelicTabClicks-eq 1) 'An already open relics page receive
 [RelicNative]::Screen='bag-other';[RelicNative]::AcceptRelicTab=$false;$bad=$false
 try{Open-LiveRelicTab}catch{$bad=$_.Exception.Message-like'*确认进入*'}
 Assert ($bad-and[RelicNative]::RelicTabClicks-eq 2) 'No further action after the relic tab click fails to change the header'
+function Read-LiveInventoryAccount { return $script:observedUid }
+Reset-Case 'saved-account'
+$script:observedUid='900000001'
+Confirm-LiveInventoryAccount '900000001'
+Assert (-not $state.requiresBagRead) 'A confirmed current UID permits the saved export'
+foreach($current in @($null,'900000002')){
+    $script:observedUid=$current
+    $bad=$false
+    try{Confirm-LiveInventoryAccount '900000001'}catch{$bad=$true}
+    Assert ($bad-and[RelicNative]::Clicks-eq 0-and[RelicNative]::Unlocks-eq 0) 'An unreadable or different account stops before changing relics'
+    Assert ([bool]$state.requiresBagRead-eq[bool]$current) 'Only a confirmed account mismatch requires a fresh export'
+}
 Write-Output ('Actual live worker function checks passed: '+$script:checks+'; native input is an in-memory double, real game input: 0')

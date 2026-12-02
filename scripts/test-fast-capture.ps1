@@ -5,7 +5,7 @@ $root = Split-Path $PSScriptRoot -Parent
 
 # Load only the archive handlers. This never starts a server, exporter or game process.
 $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'server.ps1'),[ref]$null,[ref]$null)
-foreach ($name in @('Json','Test-CaptureRunning','Capture-Status','Stop-Capture','Get-LatestCapture')) {
+foreach ($name in @('Json','Test-CaptureRunning','Capture-Status','Stop-Capture','Get-LatestCapture','Get-SavedCapture')) {
     $fn = $ast.Find({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name},$false)
     . ([scriptblock]::Create($fn.Extent.Text))
 }
@@ -23,7 +23,7 @@ try {
     Assert-Case ((Read-LiveFile $path) -eq '{"step":2}') 'Replace while a status reader is open'
     Assert-Case (@(Get-ChildItem -LiteralPath $dataBase -Filter '*.tmp').Count -eq 0) 'Atomic writer left temporary files'
     $script:fixtureSession = '100:200:300'
-    $archive = '{"metadata":{"uid":"100000000"},"relics":[{"rarity":5}]}'
+    $archive = '{"source":"reliquary_archiver","metadata":{"uid":"100000000"},"relics":[{"rarity":5}]}'
     foreach ($scenario in @('complete','changed','stopped','invalid','no-uid','timeout','waiting','stop-after-export')) {
         $script:liveBag = $null
         $output = Join-Path $pending ($scenario+'.json')
@@ -54,11 +54,13 @@ try {
         }
         Assert-Case ($status.state -eq $expected) "Wrong outcome for $scenario"
         $expectedReady = $scenario -in @('complete','stop-after-export')
-        Assert-Case ([bool]$status.ready -eq $expectedReady) "Wrong ready state for $scenario"
+        Assert-Case ([bool]$status.ready -eq ($expectedReady -or $scenario -eq 'changed')) "Wrong ready state for $scenario"
         Assert-Case ([bool]$script:liveBag -eq $expectedReady) "Wrong session authorization for $scenario"
         if ($scenario -eq 'complete') {
             Assert-Case ($status.data.relics.Count -eq 1) 'Batch result lost the relic'
-            Assert-Case ((Get-LatestCapture | ConvertFrom-Json).data.relics.Count -eq 1) 'Saved export could not be reloaded'
+            $script:liveBag=$null
+            $saved=Get-LatestCapture | ConvertFrom-Json
+            Assert-Case ($saved.data.relics.Count -eq 1 -and $saved.ready) 'Saved export can resume after a restart'
             Assert-Case ((Capture-Status | ConvertFrom-Json).ready -eq $true) 'Repeated poll lost readiness'
         }
     }

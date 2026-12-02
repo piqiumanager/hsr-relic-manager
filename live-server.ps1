@@ -10,14 +10,18 @@
     if(-not$inventoryOnly){
         $data=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $base 'source/data.json'),$utf8))
         Assert-AccountRoster $roster $data|Out-Null
-        if(-not$script:liveBag){throw '请先点击“快速读取背包”。'}
+        $uid = [string]$script:liveBag.uid
+        if ($uid -notmatch '^\d{8,10}$') { $uid = (Get-SavedCapture).uid }
+        if (-not $uid) { throw '请先点击「快速读取背包」，保存当前账号的背包。' }
+        $session = Get-OpenLiveGameSession
+        if (-not $session) { throw '请打开一个星铁客户端并进入游戏后再开始。' }
     }
     $Body.settings.scope='owned'
     $characters=if(-not$inventoryOnly){$roster.characters}
     $profile=@{settings=$Body.settings;characters=@($characters|Where-Object{$_});requireOwned=(-not$inventoryOnly);inventoryOnly=$inventoryOnly;maxMarks=$ValidationMarks;unfinishedOnly=$false;averageThreshold=80;currentThreshold=80;allowUnlockLowPotential=(-not$inventoryOnly);upgrade=($Body.upgrade-eq$true-and-not$Body.previewOnly)}
     if(-not$inventoryOnly){
-        $profile.accountUid=$script:liveBag.uid
-        $profile.gameSession=$script:liveBag.session
+        $profile.accountUid=$uid
+        $profile.gameSession=$session
         $profile.rosterDigest=$roster.digest
     }
     [IO.File]::WriteAllText($file,(Json $profile),$utf8)
@@ -25,6 +29,7 @@
     if($Body.previewOnly){$args+=' -PreviewOnly'};if($Body.upgrade-eq$true-and-not$Body.previewOnly){$args+=' -Upgrade'}
     $p=Start-GameWorker $args
     if($inventoryOnly){$script:liveBag=$null}
+    else{$script:liveBag=@{session=$session;uid=$uid}}
     $script:markerJob=@{id=$id;directory=$dir;process=$p;started=Get-Date;kind='live';inventoryOnly=$inventoryOnly;allowUnlockLowPotential=(-not$inventoryOnly);upgrade=($Body.upgrade-eq$true-and-not$Body.previewOnly)}
     return @{kind='live';state='starting';jobId=$id;inventoryOnly=$inventoryOnly}
 }
@@ -46,7 +51,7 @@ function Get-LiveSnapshot {
     if($script:markerJob.inventoryOnly-and$status.state-in @('complete','partial')-and$status.gameSession-match'^\d+:\d+:-?\d+$'-and$null-ne$status.inventoryCount-and$status.scanned-ge$status.inventoryCount){
         if($status.inventoryCount-eq 0-or@($parsed.relics|Where-Object{$_.rarity-eq 5}).Count){
             $uid=if([string]$parsed.metadata.uid-match'^\d{8,10}$'){[string]$parsed.metadata.uid}
-            $script:liveBag=@{session=$status.gameSession;uid=$uid}
+            if($uid){$script:liveBag=@{session=$status.gameSession;uid=$uid}}
         }
     }
     $ready=Json ([bool]$script:liveBag)

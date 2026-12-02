@@ -4,6 +4,7 @@ $dataBase=Join-Path $root ('work/live-bridge-'+[Guid]::NewGuid().ToString('N'));
 function Json($v){ConvertTo-Json $v -Depth 30 -Compress}
 function Assert($v,$name){if(-not$v){throw $name};$script:checks++}
 function Assert-MarkerIdle {}
+function Get-OpenLiveGameSession { return '123:456:789' }
 function Start-GameWorker($arguments){$script:starts++;$script:arguments=$arguments;return [pscustomobject]@{HasExited=$false}}
 [IO.Directory]::CreateDirectory($dataBase)|Out-Null;Save-ManualRoster @{ids=@('1003')}|Out-Null
 $body=@{settings=@{current=75;average=70;best=85;scope='all'};previewOnly=$true}
@@ -18,7 +19,7 @@ $result=Accept-LiveDecision $answer;Assert ($result.state-eq'accepted') 'Verifie
 Assert ($plan.settings.average-eq 80-and$plan.settings.current-eq 80-and$plan.settings.best-eq 0-and-not$plan.unfinishedOnly) 'Old settings cannot restore the former 70/85 cleanup rule'
 $answer.requestId='old';$bad=$false;try{Accept-LiveDecision $answer}catch{$bad=$true};Assert $bad 'Stale response rejected'
 function Get-MarkerStatus {return @{state='stopped'}}
-$raw=@{relics=@(@{_uid='synthetic';rarity=5});metadata=@{partial=$true;unrecognized=0}}
+$raw=@{relics=@(@{_uid='synthetic';rarity=5});metadata=@{uid='900000001';partial=$true;unrecognized=0}}
 [IO.File]::WriteAllText((Join-Path $markerJob.directory 'snapshot.json'),(Json $raw),$utf8)
 $snapshot=ConvertFrom-Json (Get-LiveSnapshot);Assert ($snapshot.state-eq'partial'-and-not$snapshot.captureId) 'Partial snapshot cannot authorize enhancement'
 function Get-MarkerStatus {return @{state='complete';inventoryCount=1;scanned=1;gameSession='123:456:789'}}

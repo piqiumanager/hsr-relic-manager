@@ -25,6 +25,7 @@
  async function startLive(preview,upgrade=false){if(busy||running||watching)return;if(!preview){if(!roster){showRoster();return;}if(!bagReady){message('请先读取背包。','准备就绪');return;}}else bagReady=false;running=true;stopping=false;startPending=true;markedInRun=preview?null:0;answeredScores.clear();lastLivePass=null;scoreAbort=new AbortController();stopError='';if(preview){imported=null;result=null;}render();try{focusGame();await new Promise(r=>setTimeout(r,150));if(stopping){startPending=false;running=false;message('已停止。','已停止');controls();return;}await api('live/start',{settings,previewOnly:preview,upgrade});startPending=false;if(stopping)await api('marker/stop',{});message(stopping?'正在停止…':preview?'正在读取背包。':upgrade?'逐件评分，每次强化 +3 后重新判断，低于 80 标记弃置。':'开始筛选并标记，未满级看平均潜力，+15 看当前分。','正在读取');watch();}catch(e){startPending=false;running=false;message(e.message,'无法开始');controls();}}
  async function capture(){
   if(busy||running||watching)return;
+  const previouslyReady=bagReady;
   capturingFast=running=startPending=true;
   stopping=false;stopError='';
   $('progress').value=0;
@@ -46,17 +47,18 @@
      running=false;
      if(roster)await analyze();
      $('progress').value=1;
-     message(!roster?'背包已读取，勾选五星角色后自动评分。':bagReady?'背包已读取并评分。':'背包已评分。游戏窗口已变化，开始标记前请重新读取。','已完成');
+     message(!roster?'背包已读取，勾选五星角色后自动评分。':bagReady?'背包已读取并评分。':'背包已评分。此次导出缺少账号 UID，请重新读取后再开始标记。','已完成');
      return;
     }
     if(status.state==='stopped'){
+     bagReady=previouslyReady;
      message('已停止等待。','已停止');
      return;
     }
     if(status.state!=='running')throw Error(status.message||'Reliquary 没有返回背包。');
     await new Promise(r=>setTimeout(r,500));
    }
-  }catch(e){message(e.message,'背包读取失败');}
+  }catch(e){bagReady=previouslyReady;message(e.message,'背包读取失败');}
   finally{capturingFast=running=startPending=stopping=false;render();}
  }
  async function liveScore(s){if(stopping||scoreAbort.signal.aborted)return;const q=s.request;if(!q||answeredScores.has(q.requestId))return;if(!q.inventoryOnly&&(q.pass??0)!==lastLivePass){lastLivePass=q.pass??0;imported=E.parse({source:'当前游戏画面',relics:[],characters:roster?.characters||[]});result={rows:[],diagnostics:{scored:0,total:0,protected:0,unscored:0,issues:{}},settings};}let a;try{a=await LiveFlow.score(q,settings,{signal:scoreAbort.signal});}catch(e){a={requestId:q.requestId,action:e.fatal?'stop':'skip',verified:false,raw:{_uid:q.relicId,rarity:0},reason:e.message};}
@@ -132,5 +134,19 @@
  $('importBtn').onclick=()=>$('fileInput').click();$('fileInput').onchange=async e=>{try{await loadFile(e.target.files[0]);}catch(err){message(err.message,'导入失败');}finally{e.target.value='';}};
  $('demoBtn').onclick=async()=>{markedInRun=null;imported=E.demo();result=null;await analyze();message('这是示例背包，不是你的账号；示例不可用于游戏内标记。','示例评分');};$('equippedWarningBtn').onclick=showEquippedWarning;$('unfinishedWarningBtn').onclick=showUnfinished;$('detailsBtn').onclick=details;$('settingsBtn').onclick=rules;$('closeDialog').onclick=()=>$('dialog').close();
  globalThis.RelicDesk={get imported(){return imported;},get result(){return result;},get settings(){return settings;},get roster(){return roster;},loadFile,analyze,capture};globalThis.QuickFlow={start:capture};render();
- if(globalThis.LOCAL_CONFIG)(async()=>{try{const s=await api('marker/status');if(['running','starting','awaitingScore'].includes(s.state)&&!running){drawMarker(s);watch();return;}const saved=await api('capture/latest');if(saved.data&&!imported&&!busy&&!running){imported=E.parse(saved.data);if(roster)await analyze();render();message(roster?'已加载上次背包并评分。':'已加载上次背包，勾选五星角色后评分。','上次背包');}}catch(e){if(!running)message(e.message,'准备就绪');}})();
+ if(globalThis.LOCAL_CONFIG)(async()=>{
+  try{
+   const s=await api('marker/status');
+   if(['running','starting','awaitingScore'].includes(s.state)&&!running){drawMarker(s);watch();return;}
+   const saved=await api('capture/latest');
+   if(saved.data&&!imported&&!busy&&!running){
+    imported=E.parse(saved.data);
+    bagReady=saved.ready===true;
+    if(roster)await analyze();
+    render();
+    const hint=bagReady?'已加载上次背包。开始时会核对当前游戏账号。':'已加载上次背包评分。请快速读取当前账号的背包后开始。';
+    message(roster?hint:'已加载上次背包，勾选五星角色后评分。','上次背包');
+   }
+  }catch(e){if(!running)message(e.message,'准备就绪');}
+ })();
 })();

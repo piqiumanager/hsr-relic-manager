@@ -7,6 +7,11 @@ function Bad($fn,$m){$bad=$false;try{& $fn|Out-Null}catch{$bad=$true};Assert $ba
 function Assert-MarkerIdle {if($script:busy){throw 'Busy mock'}}
 function Start-GameWorker($Arguments){$script:starts++;return [pscustomobject]@{HasExited=$false}}
 function Get-MarkerStatus {return $script:mockStatus}
+function Get-OpenLiveGameSession {return $script:mockSession}
+$script:mockSession='123:456:789'
+$ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'server.ps1'),[ref]$null,[ref]$null)
+$fn=$ast.Find({param($node)$node-is[Management.Automation.Language.FunctionDefinitionAst]-and$node.Name-eq'Get-SavedCapture'},$false)
+. ([scriptblock]::Create($fn.Extent.Text))
 Assert ((Get-AccountRoster).state-eq'empty') 'Fresh install shows no selected characters'
 $chars=@(@{id='1003';name='姬子';rarity=5})
 $legacy=@{state='complete';complete=$true;source='game-character-ocr';accountUid='900000001';characters=$chars;visitedCount=1;digest=(Get-RosterDigest '900000001' $chars)}
@@ -39,6 +44,22 @@ Assert ($plan.rosterDigest-ceq$record.digest-and$plan.settings.scope-eq'owned'-a
 Assert ($plan.gameSession-ceq'123:456:789'-and$plan.accountUid-ceq'900000001') 'Execution stays bound to the game window and optional UID read from the bag'
 $script:mockStatus=@{state='failed';requiresBagRead=$true}
 Assert (-not(ConvertFrom-Json (Get-LiveSnapshot)).ready) 'Different game sessions invalidate the preview'
+$dir=Join-Path $dataBase 'captures'
+[IO.Directory]::CreateDirectory($dir)|Out-Null
+$archive=Join-Path $dir 'saved.json'
+Write-LiveFile $archive '{"source":"reliquary_archiver","metadata":{"uid":"900000001","partial":true},"relics":[{"rarity":5}]}'
+Bad {Start-LiveWorker $start} 'A partial saved export cannot authorize a restart'
+Write-LiveFile $archive '{"source":"reliquary_archiver","metadata":{"uid":"900000001"},"relics":[{"rarity":5}]}'
+$script:mockSession=$null
+Bad {Start-LiveWorker $start} 'A valid saved export still requires a current window'
+$script:mockSession='123:457:790'
+foreach($upgrade in @($false,$true)){
+    $script:liveBag=$null
+    $start.upgrade=$upgrade
+    Start-LiveWorker $start | Out-Null
+    $plan=ConvertFrom-Json (Read-LiveFile (Join-Path $markerJob.directory 'plan.json'))
+    Assert ($plan.gameSession-ceq$mockSession-and$plan.accountUid-ceq'900000001'-and$plan.upgrade-eq$upgrade) 'A saved export supplies the UID and binds to the new current window after restart'
+}
 $result=Save-ManualRoster @{ids=@()}
 Assert ($result.state-eq'empty'-and(Get-AccountRoster).characters.Count-eq 0) 'Clearing checkboxes removes saved characters'
 Write-Output ('Manual roster persistence and game preview gate passed: '+$checks+' checks; no native game input.')

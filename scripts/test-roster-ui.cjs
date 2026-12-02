@@ -16,11 +16,11 @@ fs.mkdirSync(screenshots,{recursive:true});
    }});
   });
   const data=JSON.parse(fs.readFileSync(path.join(root,'source/data.json'),'utf8'));
-  let mode='idle',bag,stored=null,captureState='complete',captureStops=0,failStarting=false;
+  let mode='idle',bag,stored=null,captureState='complete',captureStops=0,failStarting=false,savedBag=false;
   await page.route('**/api/**',async route=>{
    const endpoint=new URL(route.request().url()).pathname,body=()=>route.request().postDataJSON(),reply=json=>route.fulfill({json});
    if(endpoint==='/api/appearance')return route.continue();
-   if(endpoint==='/api/capture/latest')return reply({state:'empty'});
+   if(endpoint==='/api/capture/latest')return reply(savedBag?{state:'saved',ready:true,data:bag}:{state:'empty'});
    if(endpoint==='/api/capture/start'){calls.push({capture:true});return reply({state:'running',message:'请在列车登录页点击开始游戏。'});}
    if(endpoint==='/api/capture/status')return reply(captureState==='complete'?{state:'complete',captureId:'fixture',data:bag,ready:true}:{state:captureState,message:'模拟导出超时'});
    if(endpoint==='/api/capture/stop'){captureStops++;captureState='stopped';return reply({state:'stopped',message:'已停止等待。'});}
@@ -99,10 +99,17 @@ fs.mkdirSync(screenshots,{recursive:true});
   assert.equal(await page.locator('#scored').innerText(),'3');
   assert.match(await page.locator('#status').innerText(),/模拟启动错误/);
   failStarting=false;
+  mode='idle';
+  savedBag=true;
+  await page.reload();
+  await page.waitForFunction(()=>document.getElementById('phase').textContent==='上次背包'&&!document.getElementById('markBtn').disabled);
+  assert.equal(await page.locator('#scored').innerText(),'3');
+  assert.match(await page.locator('#status').innerText(),/核对当前游戏账号/);
   await page.locator('#upgradeModeBtn').click();
   await page.locator('#markBtn').click();
   await page.waitForFunction(()=>document.getElementById('phase').textContent==='已完成'&&!document.getElementById('markBtn').disabled);
   assert.ok(calls.some(x=>x.upgrade===true&&x.previewOnly===false));
+  assert.equal(calls.filter(x=>x.capture).length,3,'Reopening with a saved export does not launch Reliquary again');
   await page.locator('#rosterBtn').click();
   await page.locator('#rosterForm input[value="1003"]').uncheck();
   await page.locator('#rosterForm input[value="1303"]').uncheck();

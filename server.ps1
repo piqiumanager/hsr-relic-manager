@@ -300,7 +300,7 @@ function Capture-Status {
     if (-not $script:capture) { return Json @{state='idle'; message='尚未启动读取。'} }
     $c = $script:capture
     if ($c.state -eq 'complete') {
-        $ready = [bool]($script:liveBag -and $script:liveBag.session -ceq (Get-OpenLiveGameSession))
+        $ready = [bool]$c.ready
         return '{"state":"complete","ready":'+(Json $ready)+',"captureId":'+(Json $c.id)+',"data":'+$c.json+'}'
     }
     if ($c.state -in @('failed','stopped')) { return Json @{state=$c.state; message=$c.message} }
@@ -313,12 +313,11 @@ function Capture-Status {
                 $archive = Join-Path (Join-Path $dataBase 'captures') ($c.id + '.json')
                 [IO.File]::Move($c.output,$archive)
                 $uid = if ([string]$parsed.metadata.uid -match '^\d{8,10}$') { [string]$parsed.metadata.uid }
-                $ready = [bool]($uid -and $c.session -and $c.session -ceq (Get-OpenLiveGameSession))
-                if ($ready) {
+                if ($uid -and $c.session -and $c.session -ceq (Get-OpenLiveGameSession)) {
                     $script:liveBag = @{session=$c.session;uid=$uid}
                 }
-                $c.state = 'complete'; $c.json = $raw
-                return '{"state":"complete","ready":'+(Json $ready)+',"captureId":'+(Json $c.id)+',"data":'+$raw+'}'
+                $c.state = 'complete'; $c.json = $raw; $c.ready = [bool]$uid
+                return '{"state":"complete","ready":'+(Json $c.ready)+',"captureId":'+(Json $c.id)+',"data":'+$raw+'}'
             }
         } catch {
             $c.state = 'failed'
@@ -335,7 +334,7 @@ function Capture-Status {
     return Json @{state='running';message=$c.message}
 }
 
-function Get-LatestCapture {
+function Get-SavedCapture {
     $dir = Join-Path $dataBase 'captures'
     $files = @(Get-ChildItem -LiteralPath $dir -Filter '*.json' -File -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTimeUtc -Descending)
@@ -344,10 +343,20 @@ function Get-LatestCapture {
         try {
             $raw = Read-LiveFile $file.FullName
             $data = ConvertFrom-Json $raw
-            if ($data.relics -is [array]) { return '{"state":"saved","data":'+$raw+'}' }
+            if ($data.relics -is [array]) {
+                $uid = [string]$data.metadata.uid
+                $complete = -not ($data.metadata.partial -or $data.metadata.unrecognized -or $data.metadata.pending -or $data.metadata.unconfirmedAccount)
+                $trusted = $data.source -cin @('reliquary_archiver','当前游戏画面')
+                return @{raw=$raw; uid=$(if ($complete -and $trusted -and $uid -match '^\d{8,10}$') {$uid})}
+            }
         } catch { }
     }
-    return Json @{state='empty'}
+}
+
+function Get-LatestCapture {
+    $saved = Get-SavedCapture
+    if ($saved) { return '{"state":"saved","ready":'+(Json ([bool]$saved.uid))+',"data":'+$saved.raw+'}' }
+    return Json @{state='empty';ready=$false}
 }
 
 Write-Output ('RELIC_URL=' + $origin + '/')
@@ -423,7 +432,7 @@ try {
                     if($script:markerJob){[IO.File]::WriteAllText((Join-Path $script:markerJob.directory 'stop'),'stop',$utf8)}
                     Send-Response $stream 200 (Json @{state='stopping';message='已请求停止，脚本会在下一次输入前停下。'})
                 } elseif ($route -eq '/api/health' -and $method -eq 'GET') {
-                    Send-Response $stream 200 (Json @{state='ok';version='1.6.6';capture='Reliquary v0.20.0';scoring='Fribbels';marker='Chinese Windows OCR'})
+                    Send-Response $stream 200 (Json @{state='ok';version='1.6.7';capture='Reliquary v0.20.0';scoring='Fribbels';marker='Chinese Windows OCR'})
                 } elseif ($route -eq '/api/exit' -and $method -eq 'POST') {
                     Send-Response $stream 200 (Json @{state='closing'})
                     if($script:markerJob){[IO.File]::WriteAllText((Join-Path $script:markerJob.directory 'stop'),'stop',$utf8)}

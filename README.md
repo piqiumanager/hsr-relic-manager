@@ -2,7 +2,7 @@
 
 Windows 简体中文客户端的遗器整理工具。按你勾选的五星角色使用 Fribbels 权重评分，低分自动解锁并标记弃置，分解由玩家确认。
 
-**[下载 v1.6.6 测试版：EXE＋中文说明](https://github.com/piqiumanager/hsr-relic-manager/releases/download/v1.6.6/hsr-relic-manager-v1.6.6-windows.zip)** · [发布页](https://github.com/piqiumanager/hsr-relic-manager/releases/tag/v1.6.6)
+**[下载 v1.6.7 测试版：EXE＋中文说明](https://github.com/piqiumanager/hsr-relic-manager/releases/download/v1.6.7/hsr-relic-manager-v1.6.7-windows.zip)** · [发布页](https://github.com/piqiumanager/hsr-relic-manager/releases/tag/v1.6.7)
 
 ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 Python、Node 或另下素材。
 
@@ -10,9 +10,9 @@ ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 
 
 ## 使用
 
-1. 游戏使用 **1920×1080 客户区、简体中文、PC 键鼠模式**，停在列车登录页。
+1. 游戏使用 **1920×1080 客户区、简体中文、PC 键鼠模式**。
 2. 在“账号角色”里按头像或名称勾选你拥有的五星，点击“保存选择”。可以搜索角色名。
-3. 在工具里点击“快速读取背包”，再回游戏点击“开始游戏”。内置 Reliquary 会批量导出背包。已有 Reliquary 背包 JSON 时，可从左下角导入并评分。
+3. 工具会自动载入最近保存的背包。首次使用或更换账号时，先回列车登录页，再在工具里点“快速读取背包”，最后回游戏点“开始游戏”。已有 Reliquary 背包 JSON 时，可从左下角导入并评分。
 4. 先“开始筛选并标记”，再“开始强化并弃置”。最后在游戏中自行确认分解。
 
 ![账号角色，模拟名单](docs/roster.png)
@@ -21,7 +21,7 @@ ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 
 
 头像随 EXE 提供，可离线显示。手动勾选的名单保存在本机。抽到新角色或换账号时，可以直接修改勾选。评分、弃置和强化均使用这份名单。
 
-当前客户端的背包读取完成后，可以开始游戏内筛选或强化。
+已有当前账号的背包时，重新打开工具可以直接开始筛选或强化。任务会核对游戏里的 UID，确认账号一致后才操作遗器。
 
 ## 筛选与强化
 

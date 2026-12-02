@@ -187,6 +187,15 @@ function Read-LiveInventoryAccount {
     }
     return $null
 }
+function Confirm-LiveInventoryAccount([string]$ExpectedUid) {
+    if ($ExpectedUid -notmatch '^\d{8,10}$') { throw '背包缺少有效 UID，请先快速读取背包。' }
+    $uid = Read-LiveInventoryAccount
+    if (-not $uid) { throw '未读清游戏左下角 UID。请打开遗器背包后重试。' }
+    if ($uid -cne $ExpectedUid) {
+        $script:state.requiresBagRead = $true
+        throw '当前游戏账号与保存的背包不同，请快速读取当前账号的背包。'
+    }
+}
 function Read-AfterEnhancement($Expected,[int]$Target){
     $lastError='强化后属性未能确认。'
     foreach($mode in @(0,1,2,3)){
@@ -318,7 +327,7 @@ try{
     }else{
         if($plan.requireOwned-ne$true-or$plan.settings.scope-ne'owned'-or@($plan.characters).Count-lt 1){throw '请先勾选五星角色。'}
         if($plan.rosterDigest-cne(Get-RosterDigest '' $plan.characters)){throw '角色名单校验不通过，请重新保存。'}
-        if($state.gameSession-cne$plan.gameSession){$state.requiresBagRead=$true;throw '游戏窗口已重新打开，请重新读取背包。'}
+        if($state.gameSession-cne$plan.gameSession){throw '游戏窗口在启动时发生变化，请进入游戏后重试。'}
     }
     [RelicNative]::Activate($window)
     Open-LiveInventory
@@ -326,9 +335,9 @@ try{
     if($plan.inventoryOnly-eq$true){
         $uid=Read-LiveInventoryAccount
         $plan|Add-Member -NotePropertyName accountUid -NotePropertyValue $uid -Force
-    }elseif($plan.accountUid-and(Read-LiveInventoryAccount)-cne$plan.accountUid){
-        $state.requiresBagRead=$true
-        throw '当前游戏账号无法与上次背包核对，请重新读取背包。'
+    }else{
+        Save-State 'starting' '正在核对当前游戏账号…'
+        Confirm-LiveInventoryAccount $plan.accountUid
     }
     [RelicNative]::ClickGrid($window,$layout.allTab[0],$layout.allTab[1]);Start-Sleep -Milliseconds 300
     [RelicNative]::ScrollToTop($window,700,450);[RelicNative]::ClickGrid($window,$layout.first[0],$layout.first[1]);Start-Sleep -Milliseconds 350
