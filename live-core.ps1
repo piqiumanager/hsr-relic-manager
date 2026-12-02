@@ -114,3 +114,32 @@ function Assert-LiveAdvance($Before,$After,[int]$Target){
     if($After.mainstat_value-le$Before.mainstat_value){throw '强化后主属性未提升。'}
     return $true
 }
+function Write-LiveFile([string]$Path,[string]$Content){
+    $temporary=$Path+'.'+[Guid]::NewGuid().ToString('N')+'.tmp'
+    [IO.File]::WriteAllText($temporary,$Content,(New-Object Text.UTF8Encoding($false)))
+    try{
+        for($attempt=0;$attempt-lt 8;$attempt++){
+            try{
+                if([IO.File]::Exists($Path)){[IO.File]::Replace($temporary,$Path,[NullString]::Value)}
+                else{[IO.File]::Move($temporary,$Path)}
+                return
+            }catch{
+                if($_.Exception.GetBaseException()-isnot[IO.IOException]-or$attempt-eq 7){throw}
+                Start-Sleep -Milliseconds (20*($attempt+1))
+            }
+        }
+    }finally{if([IO.File]::Exists($temporary)){[IO.File]::Delete($temporary)}}
+}
+function Read-LiveFile([string]$Path){
+    $share=[IO.FileShare]::ReadWrite-bor[IO.FileShare]::Delete
+    $file=[IO.File]::Open($Path,[IO.FileMode]::Open,[IO.FileAccess]::Read,$share)
+    try{
+        $reader=New-Object IO.StreamReader($file)
+        try{return $reader.ReadToEnd()}finally{$reader.Dispose()}
+    }finally{$file.Dispose()}
+}
+function Get-LiveGameSession($GameWindow){
+    $process=[Diagnostics.Process]::GetProcessById($GameWindow.ProcessId)
+    try{return ('{0}:{1}:{2}' -f $GameWindow.ProcessId,$process.StartTime.ToUniversalTime().Ticks,$GameWindow.Handle.ToInt64())}
+    finally{$process.Dispose()}
+}

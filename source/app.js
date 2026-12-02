@@ -23,7 +23,44 @@
 
  function focusGame(){globalThis.chrome?.webview?.postMessage('focus-game');}
  async function startLive(preview,upgrade=false){if(busy||running||watching)return;if(!preview){if(!roster){showRoster();return;}if(!bagReady){message('请先读取背包。','准备就绪');return;}}else bagReady=false;running=true;stopping=false;startPending=true;markedInRun=preview?null:0;answeredScores.clear();lastLivePass=null;scoreAbort=new AbortController();stopError='';imported=E.parse({source:'当前游戏画面',relics:[],characters:roster?.characters||[]});result=!preview&&roster?{rows:[],diagnostics:{scored:0,total:0,protected:0,unscored:0,issues:{}},settings}:null;render();try{focusGame();await new Promise(r=>setTimeout(r,150));if(stopping){startPending=false;running=false;message('已停止。','已停止');controls();return;}await api('live/start',{settings,previewOnly:preview,upgrade});startPending=false;if(stopping)await api('marker/stop',{});message(stopping?'正在停止…':preview?'正在读取背包。':upgrade?'逐件评分，每次强化 +3 后重新判断，低于 80 标记弃置。':'开始筛选并标记，未满级看平均潜力，+15 看当前分。','正在读取');watch();}catch(e){startPending=false;running=false;message(e.message,'无法开始');controls();}}
- async function capture(){return startLive(true);}
+ let capturingFast=false;
+ async function capture(){
+  if(busy||running||watching)return;
+  capturingFast=running=startPending=true;
+  stopping=false;stopError='';
+  $('progress').value=0;
+  message('正在启动 Reliquary…','读取背包');
+  controls();
+  try{
+   const started=await api('capture/start',{});
+   startPending=false;bagReady=false;
+   if(stopping)await api('capture/stop',{});
+   else message(started.message,'等待进入游戏');
+   for(;;){
+    const status=await api('capture/status');
+    if(stopping){
+     if(status.state==='running'){await new Promise(r=>setTimeout(r,500));continue;}
+     message('已停止等待。','已停止');
+     return;
+    }
+    if(status.state==='complete'){
+     imported=E.parse(status.data);
+     imported.captureId=status.captureId;
+     bagReady=status.ready===true;
+     markedInRun=null;
+     result=null;
+     running=false;
+     if(roster)await analyze();
+     $('progress').value=1;
+     message(!roster?'背包已读取，勾选五星角色后自动评分。':bagReady?'背包已读取并评分。':'背包已评分。游戏窗口已变化，开始标记前请重新读取。','已完成');
+     return;
+    }
+    if(status.state!=='running')throw Error(status.message||'Reliquary 没有返回背包。');
+    await new Promise(r=>setTimeout(r,500));
+   }
+  }catch(e){message(e.message,'背包读取失败');}
+  finally{capturingFast=running=startPending=stopping=false;render();}
+ }
  async function liveScore(s){if(stopping||scoreAbort.signal.aborted)return;const q=s.request;if(!q||answeredScores.has(q.requestId))return;if(!q.inventoryOnly&&q.pass!==undefined&&q.pass!==lastLivePass){lastLivePass=q.pass;imported=E.parse({source:'当前游戏画面',relics:[],characters:roster?.characters||[]});result={rows:[],diagnostics:{scored:0,total:0,protected:0,unscored:0,issues:{}},settings};}let a;try{a=await LiveFlow.score(q,settings,{signal:scoreAbort.signal});}catch(e){a={requestId:q.requestId,action:e.fatal?'stop':'skip',verified:false,raw:{_uid:q.relicId,rarity:0},reason:e.message};}
  if(stopping||scoreAbort.signal.aborted)return;if(q.intent&&q.intent!=='score'&&q.intent!=='upgrade-after'){a={requestId:a.requestId,targetCharacterId:a.targetCharacterId,action:a.action,verified:a.verified,averagePotential:a.averagePotential,currentScore:a.currentScore,averageLower:a.averageLower,currentLower:a.currentLower,unlockFirst:a.unlockFirst,targetLevel:a.targetLevel,observation:a.observation,reason:a.reason};}await api('live/decision',a);answeredScores.add(q.requestId);if(q.inventoryOnly){if(a.raw?.rarity===5){imported??=E.parse({source:'当前游戏画面',relics:[]});imported.root.relics.push(a.raw);}render();return;}if(q.intent&&q.intent!=='score'&&q.intent!=='upgrade-after')return;if(!imported||!result){imported=E.parse({source:'当前游戏画面',relics:[],characters:roster?.characters||[]});result={rows:[],diagnostics:{scored:0,total:0,protected:0,unscored:0,issues:{}},settings};}const prior=imported.root.relics.findIndex(r=>r._uid===q.relicId);if(prior>=0)imported.root.relics[prior]=a.raw;else imported.root.relics.push(a.raw);const ri=result.rows.findIndex(r=>r.id===q.relicId);if(a.row){if(ri>=0)result.rows[ri]=a.row;else result.rows.push(a.row);}else if(ri>=0)result.rows.splice(ri,1);result.diagnostics.scored=result.rows.filter(r=>r.scores.length).length;result.diagnostics.protected=result.rows.filter(r=>r.status==='review').length;result.diagnostics.unscored=imported.root.relics.filter(r=>r.rarity!==5).length;result.diagnostics.total=imported.root.relics.length;render();}
  function drawMarker(s){if(s.kind==='live'&&s.preview!==true&&Number.isFinite(s.marked)){markedInRun=s.marked;$('low').textContent=s.marked;}running=['starting','running','awaitingScore'].includes(s.state);message(s.message||'正在标记…',running?(s.kind==='live'?(s.preview?(s.inventoryOnly?'正在读取背包':'只读评分'):s.upgrade?'正在逐次强化':'正在筛选并标记'):'正在强化'):({complete:'已完成',partial:s.upgrade?'未全部完成':'部分未识别',stopped:'已停止',failed:s.preview?'背包读取失败':s.kind==='upgrade'||s.upgrade?'强化失败':'标记失败'}[s.state]||'准备就绪'));if(running&&scoreAbort.signal.aborted)message(stopError?'停止请求未确认，请重试停止或按 F8。'+stopError:'正在停止…','正在停止');if(s.scanned&&s.inventoryCount)$('progress').value=Math.min(1,s.scanned/s.inventoryCount);if(!running)$('progress').value=s.state==='complete'?1:0;controls();}
@@ -78,9 +115,20 @@
  function rules(){dialog('设置','<div class="settings"><p>仅按你勾选的五星角色评分。</p><p>风套速度鞋、副速度 ≥10 及仍可达到副速度 10 的未满级胚子受通用高速保护。</p><p>未满级看平均满级潜力，+15 看当前分，低于 80 标记弃置。</p><p class="dialog-note">低分锁定件先解锁再标记，已装备低分件单独提醒。每个强化节点重新评分，只消耗四星及以下遗器和经验材料。</p></div>');}
  $('universalWarningBtn').onclick=()=>{const rows=(result?.rows||[]).filter(r=>r.universalProtection);dialog('通用高速保护',`<p class="dialog-note">这些风套不会因角色低分被标记。未满级高速胚子保留待复核；已有弃置标记的请在分解前手动取消。</p><div class="table-wrap"><table><thead><tr><th>遗器</th><th>等级</th><th>原因</th><th>弃置状态</th></tr></thead><tbody>${rows.map(r=>'<tr><td>'+esc(r.setName)+' · '+esc(E.PARTS[r.part])+'</td><td>+'+r.enhance+'</td><td>'+esc(r.universalProtection.reason)+'</td><td>'+(r.discarded?'已弃置，请先取消':'未弃置')+'</td></tr>').join('')}</tbody></table></div>`);};
  $('rosterBtn').onclick=showRoster;$('rosterSummaryBtn').onclick=showRoster;
- $('mode').onchange=()=>{controls();};for(const [id,value]of [['discardModeBtn','discard'],['upgradeModeBtn','upgrade']])$(id).onclick=()=>{$('mode').value=value;controls();};$('captureBtn').onclick=capture;$('markBtn').onclick=mark;$('stopBtn').onclick=async()=>{if(stopping)return;stopping=true;stopError='';scoreAbort.abort();controls();if(startPending){message('正在停止…');return;}try{message((await api('marker/stop',{})).message);}catch(e){stopping=false;stopError=e.message;message('停止请求未确认，请重试停止或按 F8。'+e.message,'正在停止');controls();}};
+ $('mode').onchange=()=>{controls();};for(const [id,value]of [['discardModeBtn','discard'],['upgradeModeBtn','upgrade']])$(id).onclick=()=>{$('mode').value=value;controls();};$('captureBtn').onclick=capture;$('markBtn').onclick=mark;
+ $('stopBtn').onclick=async()=>{
+  if(stopping)return;
+  stopping=true;stopError='';scoreAbort.abort();controls();
+  if(startPending){message('正在停止…');return;}
+  try{message((await api(capturingFast?'capture/stop':'marker/stop',{})).message);}
+  catch(e){
+   stopping=false;stopError=e.message;
+   message((capturingFast?'停止请求未确认，请重试。':'停止请求未确认，请重试停止或按 F8。')+e.message,'正在停止');
+   controls();
+  }
+ };
  $('importBtn').onclick=()=>$('fileInput').click();$('fileInput').onchange=async e=>{try{await loadFile(e.target.files[0]);}catch(err){message(err.message,'导入失败');}finally{e.target.value='';}};
  $('demoBtn').onclick=async()=>{markedInRun=null;imported=E.demo();result=null;await analyze();message('这是示例背包，不是你的账号；示例不可用于游戏内标记。','示例评分');};$('equippedWarningBtn').onclick=showEquippedWarning;$('unfinishedWarningBtn').onclick=showUnfinished;$('detailsBtn').onclick=details;$('settingsBtn').onclick=rules;$('closeDialog').onclick=()=>$('dialog').close();
  globalThis.RelicDesk={get imported(){return imported;},get result(){return result;},get settings(){return settings;},get roster(){return roster;},loadFile,analyze,capture};globalThis.QuickFlow={start:capture};render();
- if(globalThis.LOCAL_CONFIG)(async()=>{try{const s=await api('marker/status');if(['running','starting','awaitingScore'].includes(s.state)){drawMarker(s);watch();return;}const saved=await api('capture/latest');if(saved.data&&!imported&&!busy){imported=E.parse(saved.data);if(roster)await analyze();render();message(roster?'已加载上次背包并评分。':'已加载上次背包，勾选五星角色后评分。','上次背包');}}catch(e){message(e.message,'准备就绪');}})();
+ if(globalThis.LOCAL_CONFIG)(async()=>{try{const s=await api('marker/status');if(['running','starting','awaitingScore'].includes(s.state)&&!running){drawMarker(s);watch();return;}const saved=await api('capture/latest');if(saved.data&&!imported&&!busy&&!running){imported=E.parse(saved.data);if(roster)await analyze();render();message(roster?'已加载上次背包并评分。':'已加载上次背包，勾选五星角色后评分。','上次背包');}}catch(e){if(!running)message(e.message,'准备就绪');}})();
 })();

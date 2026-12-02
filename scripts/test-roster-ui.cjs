@@ -16,11 +16,14 @@ fs.mkdirSync(screenshots,{recursive:true});
    }});
   });
   const data=JSON.parse(fs.readFileSync(path.join(root,'source/data.json'),'utf8'));
-  let mode='idle',bag,stored=null;
+  let mode='idle',bag,stored=null,captureState='complete',captureStops=0;
   await page.route('**/api/**',async route=>{
    const endpoint=new URL(route.request().url()).pathname,body=()=>route.request().postDataJSON(),reply=json=>route.fulfill({json});
    if(endpoint==='/api/appearance')return route.continue();
    if(endpoint==='/api/capture/latest')return reply({state:'empty'});
+   if(endpoint==='/api/capture/start'){calls.push({capture:true});return reply({state:'running',message:'请在列车登录页点击开始游戏。'});}
+   if(endpoint==='/api/capture/status')return reply(captureState==='complete'?{state:'complete',captureId:'fixture',data:bag,ready:true}:{state:captureState,message:'模拟导出超时'});
+   if(endpoint==='/api/capture/stop'){captureStops++;captureState='stopped';return reply({state:'stopped',message:'已停止等待。'});}
    if(endpoint==='/api/roster'&&route.request().method()==='POST'){
     const ids=body().ids;
     assert.ok(ids.every(id=>data.charNames[id]?.rarity===5&&data.profiles[id]));
@@ -32,11 +35,12 @@ fs.mkdirSync(screenshots,{recursive:true});
     const request=body();
     assert.equal(request.settings.scope,'owned');
     calls.push(request);
-    mode=request.previewOnly?'bag':'live';
+    assert.equal(request.previewOnly,false,'Backpack reading must not launch screen OCR');
+    mode='live';
     return reply({kind:'live',state:'starting'});
    }
-   if(endpoint==='/api/marker/status')return reply(mode==='idle'?{state:'idle'}:{kind:'live',state:'complete',preview:mode==='bag',message:'读取完成。'});
-   if(endpoint==='/api/live/snapshot')return reply(mode==='bag'?{state:'complete',data:bag,ready:true}:{state:'empty',ready:true});
+   if(endpoint==='/api/marker/status')return reply(mode==='idle'?{state:'idle'}:{kind:'live',state:'complete',message:'操作完成。'});
+   if(endpoint==='/api/live/snapshot')return reply({state:'empty',ready:true});
    throw Error('Unmocked endpoint: '+endpoint);
   });
   await page.goto(origin);
@@ -70,9 +74,24 @@ fs.mkdirSync(screenshots,{recursive:true});
   await page.screenshot({path:path.join(screenshots,'roster.png')});
   await page.locator('#closeDialog').click();
   bag=await page.evaluate(()=>({source:'界面用例',relics:RelicEngine.demo().root.relics.slice(0,3)}));
+  assert.equal(await page.locator('#captureBtn').innerText(),'快速读取背包');
+  captureState='running';
+  await page.locator('#captureBtn').click();
+  await page.waitForFunction(()=>document.getElementById('phase').textContent==='等待进入游戏');
+  await page.locator('#stopBtn').click();
+  await page.waitForFunction(()=>document.getElementById('phase').textContent==='已停止'&&!document.getElementById('captureBtn').disabled);
+  assert.equal(captureStops,1);
+  assert.equal(await page.locator('#markBtn').isDisabled(),true);
+  captureState='failed';
+  await page.locator('#captureBtn').click();
+  await page.waitForFunction(()=>document.getElementById('phase').textContent==='背包读取失败');
+  assert.equal(await page.locator('#markBtn').isDisabled(),true);
+  captureState='complete';
   await page.locator('#captureBtn').click();
   await page.waitForFunction(()=>document.getElementById('phase').textContent==='已完成'&&!document.getElementById('markBtn').disabled);
   assert.ok(await page.evaluate(()=>RelicDesk.result.rows.every(row=>row.scores.every(score=>['1003','1303'].includes(score.id)))));
+  assert.equal(calls.filter(x=>x.capture).length,3);
+  assert.equal(calls.filter(x=>x.previewOnly!==undefined).length,0);
   await page.locator('#upgradeModeBtn').click();
   await page.locator('#markBtn').click();
   await page.waitForFunction(()=>document.getElementById('phase').textContent==='已完成'&&!document.getElementById('markBtn').disabled);

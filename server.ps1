@@ -87,7 +87,7 @@ function Get-MarkerStatus {
     if(-not$script:markerJob){return @{state='idle';calibrated=$ready;message='尚未启动游戏内标记。'}}
     $file=Join-Path $script:markerJob.directory 'status.json';$state=$null;$exited=$false
     try{$exited=$script:markerJob.process.HasExited}catch{}
-    if(Test-Path -LiteralPath $file){try{$state=ConvertFrom-Json ([IO.File]::ReadAllText($file,$utf8))}catch{}}
+    if(Test-Path -LiteralPath $file){try{$state=ConvertFrom-Json (Read-LiveFile $file)}catch{}}
     if($state){
       if($state.state-in @('starting','calibrating','running','awaitingScore')-and$exited){
         $state|Add-Member -NotePropertyName state -NotePropertyValue 'failed' -Force
@@ -203,15 +203,35 @@ function Accept-UpgradeDecision($Decision){
     return @{state='accepted';requestId=$request.requestId}
 }
 
+function Get-OpenLiveGameSession {
+    $windows = @([Diagnostics.Process]::GetProcessesByName('StarRail'))
+    try {
+        $visible = @($windows | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero })
+        if ($visible.Count -eq 1) {
+            Get-LiveGameSession ([pscustomobject]@{ProcessId=$visible[0].Id;Handle=$visible[0].MainWindowHandle})
+        }
+    } catch { } finally {
+        foreach ($window in $windows) { $window.Dispose() }
+    }
+}
+
+function Test-CaptureRunning($Capture) {
+    if (-not $Capture -or -not $Capture.process) { return $false }
+    try { return -not $Capture.process.HasExited } catch { return $false }
+}
+
 function Start-Capture {
     Assert-MarkerIdle
-    if ($script:capture -and $script:capture.state -eq 'running') {
-        throw '上一次读取仍在进行，请稍候。'
+    if (Test-CaptureRunning $script:capture) {
+        throw 'Reliquary 仍在等待上一次导出，最多等待两分钟。'
     }
+    $gameSession = Get-OpenLiveGameSession
+    if (-not $gameSession) { throw '请打开一个星铁客户端，停在列车登录页。' }
     $toolsDir = Join-Path $dataBase 'tools'
     $captureDir = Join-Path $dataBase 'captures'
-    [System.IO.Directory]::CreateDirectory($toolsDir) | Out-Null
-    [System.IO.Directory]::CreateDirectory($captureDir) | Out-Null
+    $pendingDir = Join-Path $captureDir 'pending'
+    [IO.Directory]::CreateDirectory($toolsDir) | Out-Null
+    [IO.Directory]::CreateDirectory($pendingDir) | Out-Null
     $exe = Join-Path $toolsDir 'reliquary-archiver-pktmon-x64.exe'
     $bundled = Join-Path $base 'tools\reliquary-archiver-pktmon-x64.exe'
     if (Test-Path -LiteralPath $bundled) { $exe = $bundled }
@@ -232,41 +252,86 @@ function Start-Capture {
         throw 'tools 文件夹中的 Reliquary 不是已校验的 v0.20.0 PktMon 版本。请使用官方对应版本，或手动导出 JSON 后导入。'
     }
     $name = '背包-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,6)
-    $output = Join-Path $captureDir ($name + '.json')
-    $log = Join-Path $captureDir ($name + '.log')
-    $arguments = '--headless --exit-after-capture --timeout 180 --no-update --log-path "' + $log + '" "' + $output + '"'
+    $output = Join-Path $pendingDir ($name + '.json')
+    $arguments = '--headless --exit-after-capture --timeout 120 --no-update "' + $output + '"'
     try {
-        $process = Start-Process -FilePath $exe -ArgumentList $arguments -Verb RunAs -WindowStyle Hidden -PassThru
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+        $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+        $elevation = @{}
+        if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { $elevation.Verb = 'RunAs' }
+        $process = Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Hidden -PassThru @elevation
     } catch {
         throw ('读取未启动：' + $_.Exception.Message + '。读取登录流量需要管理员授权。')
     }
-    $script:capture = @{id=$name;state='running'; process=$process; output=$output; started=Get-Date; message='Reliquary 已启动。请从游戏登录界面点击进入游戏，等候自动读取。'}
+    $script:liveBag = $null
+    $script:capture = @{
+        id=$name; state='running'; process=$process; output=$output; started=Get-Date; session=$gameSession
+        message='请在星铁列车登录页点击「开始游戏」。已在游戏内时，先返回列车登录页。'
+    }
     return @{state='running'; message=$script:capture.message}
+}
+
+function Stop-Capture {
+    $c = $script:capture
+    if ($c -and $c.state -eq 'running') {
+        $c.state = 'stopped'
+        $c.message = '已停止等待。这次结果不会载入，Reliquary 会自行退出。'
+    }
+    return @{state='stopped';message='已停止等待。'}
 }
 
 function Capture-Status {
     if (-not $script:capture) { return Json @{state='idle'; message='尚未启动读取。'} }
     $c = $script:capture
-    if ($c.state -eq 'complete') { return '{"state":"complete","captureId":'+(Json $c.id)+',"data":' + $c.json + '}' }
-    if ($c.state -eq 'failed') { return Json @{state='failed'; message=$c.message} }
-    if (Test-Path -LiteralPath $c.output) {
-        try {
-            $raw = [System.IO.File]::ReadAllText($c.output, $utf8)
-            $parsed = ConvertFrom-Json -InputObject $raw
-            if ($null -ne $parsed.relics) {
-                $c.state = 'complete'; $c.json = $raw
-                return '{"state":"complete","captureId":'+(Json $c.id)+',"data":' + $raw + '}'
-            }
-        } catch { }
+    if ($c.state -eq 'complete') {
+        $ready = [bool]($script:liveBag -and $script:liveBag.session -ceq (Get-OpenLiveGameSession))
+        return '{"state":"complete","ready":'+(Json $ready)+',"captureId":'+(Json $c.id)+',"data":'+$c.json+'}'
     }
-    $exited = $false
-    try { $c.process.Refresh(); $exited = $c.process.HasExited } catch { }
-    if ($exited -or ((Get-Date) - $c.started).TotalSeconds -gt 210) {
+    if ($c.state -in @('failed','stopped')) { return Json @{state=$c.state; message=$c.message} }
+    $exited = -not (Test-CaptureRunning $c)
+    if ($exited -and [IO.File]::Exists($c.output)) {
+        try {
+            $raw = Read-LiveFile $c.output
+            $parsed = ConvertFrom-Json -InputObject $raw
+            if ($parsed.relics -is [array]) {
+                $archive = Join-Path (Join-Path $dataBase 'captures') ($c.id + '.json')
+                [IO.File]::Move($c.output,$archive)
+                $uid = if ([string]$parsed.metadata.uid -match '^\d{8,10}$') { [string]$parsed.metadata.uid }
+                $ready = [bool]($uid -and $c.session -and $c.session -ceq (Get-OpenLiveGameSession))
+                if ($ready) {
+                    $script:liveBag = @{session=$c.session;uid=$uid}
+                }
+                $c.state = 'complete'; $c.json = $raw
+                return '{"state":"complete","ready":'+(Json $ready)+',"captureId":'+(Json $c.id)+',"data":'+$raw+'}'
+            }
+        } catch {
+            $c.state = 'failed'
+            $c.message = 'Reliquary 已结束，无法载入导出文件。'+$_.Exception.Message
+            return Json @{state=$c.state;message=$c.message}
+        }
+    }
+    if ($exited -or ((Get-Date) - $c.started).TotalSeconds -gt 130) {
         $c.state = 'failed'
-        $c.message = '没有取得完整背包。请先退出到游戏登录界面，启动读取后再点击进入游戏。也可使用 Reliquary 官方程序手动导出 JSON。日志保存在 captures 文件夹。'
+        $c.message = 'Reliquary 未取得背包。请先返回列车登录页，点击「快速读取背包」，再点游戏内的「开始游戏」。'
+        if ($exited -and $c.process.ExitCode) { $c.message = 'Reliquary 退出码 '+$c.process.ExitCode+'。'+$c.message }
         return Json @{state='failed';message=$c.message}
     }
     return Json @{state='running';message=$c.message}
+}
+
+function Get-LatestCapture {
+    $dir = Join-Path $dataBase 'captures'
+    $files = @(Get-ChildItem -LiteralPath $dir -Filter '*.json' -File -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTimeUtc -Descending)
+    foreach ($file in $files) {
+        if ($file.Length -gt 47185920) { continue }
+        try {
+            $raw = Read-LiveFile $file.FullName
+            $data = ConvertFrom-Json $raw
+            if ($data.relics -is [array]) { return '{"state":"saved","data":'+$raw+'}' }
+        } catch { }
+    }
+    return Json @{state='empty'}
 }
 
 Write-Output ('RELIC_URL=' + $origin + '/')
@@ -316,11 +381,10 @@ try {
                     try { Send-Response $stream 200 (Json (Start-Capture)) } catch { Send-Response $stream 400 (Json @{error=$_.Exception.Message}) }
                 } elseif ($route -eq '/api/capture/status' -and $method -eq 'GET') {
                     Send-Response $stream 200 (Capture-Status)
+                } elseif ($route -eq '/api/capture/stop' -and $method -eq 'POST') {
+                    Send-Response $stream 200 (Json (Stop-Capture))
                 } elseif ($route -eq '/api/capture/latest' -and $method -eq 'GET') {
-                    $dir=Join-Path $dataBase 'captures'
-                    $latest=if(Test-Path -LiteralPath $dir){Get-ChildItem -LiteralPath $dir -Filter '*.json' -File|Sort-Object LastWriteTime -Descending|Select-Object -First 1}else{$null}
-                    if($latest -and $latest.Length -le 47185920){$saved=[IO.File]::ReadAllText($latest.FullName,$utf8);Send-Response $stream 200 ('{"state":"saved","data":'+$saved+'}')}
-                    else{Send-Response $stream 200 (Json @{state='empty'})}
+                    Send-Response $stream 200 (Get-LatestCapture)
                 } elseif ($route -eq '/api/marker/status' -and $method -eq 'GET') {
                     Send-Response $stream 200 (Json (Get-MarkerStatus))
                 } elseif ($route -eq '/api/live/start' -and $method -eq 'POST') {
@@ -343,7 +407,7 @@ try {
                     if($script:markerJob){[IO.File]::WriteAllText((Join-Path $script:markerJob.directory 'stop'),'stop',$utf8)}
                     Send-Response $stream 200 (Json @{state='stopping';message='已请求停止，脚本会在下一次输入前停下。'})
                 } elseif ($route -eq '/api/health' -and $method -eq 'GET') {
-                    Send-Response $stream 200 (Json @{state='ok';version='1.6.4';capture='Reliquary v0.20.0';scoring='Fribbels';marker='Chinese Windows OCR'})
+                    Send-Response $stream 200 (Json @{state='ok';version='1.6.5';capture='Reliquary v0.20.0';scoring='Fribbels';marker='Chinese Windows OCR'})
                 } elseif ($route -eq '/api/exit' -and $method -eq 'POST') {
                     Send-Response $stream 200 (Json @{state='closing'})
                     if($script:markerJob){[IO.File]::WriteAllText((Join-Path $script:markerJob.directory 'stop'),'stop',$utf8)}

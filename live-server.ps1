@@ -1,5 +1,6 @@
 ﻿function Start-LiveWorker($Body){
     Assert-MarkerIdle
+    if($script:capture.state-eq'running'-and(Test-CaptureRunning $script:capture)){throw 'Reliquary 正在读取背包，请等待读取完成。'}
     foreach($key in @('current','average','best')){if($null-eq$Body.settings.$key-or[double]$Body.settings.$key-lt 0-or[double]$Body.settings.$key-gt 100){throw '评分门槛无效。'}}
     $Body.settings.current=80;$Body.settings.average=80;$Body.settings.best=0
     $id='live-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'-'+[Guid]::NewGuid().ToString('N').Substring(0,8)
@@ -9,7 +10,7 @@
     if(-not$inventoryOnly){
         $data=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $base 'source/data.json'),$utf8))
         Assert-AccountRoster $roster $data|Out-Null
-        if(-not$script:liveBag){throw '请先点击“读取背包”。'}
+        if(-not$script:liveBag){throw '请先点击“快速读取背包”。'}
     }
     $Body.settings.scope='owned'
     $characters=if(-not$inventoryOnly){$roster.characters}
@@ -41,7 +42,7 @@ function Get-LiveSnapshot {
     if($status.requiresBagRead){$script:liveBag=$null}
     $file=Join-Path $script:markerJob.directory 'snapshot.json'
     if(-not(Test-Path -LiteralPath $file)){return Json @{state='empty';ready=[bool]$script:liveBag}}
-    $raw=[IO.File]::ReadAllText($file,$utf8);$parsed=ConvertFrom-Json $raw;$id=$script:markerJob.id
+    $raw=Read-LiveFile $file;$parsed=ConvertFrom-Json $raw;$id=$script:markerJob.id
     if($script:markerJob.inventoryOnly-and$status.state-in @('complete','partial')-and$status.gameSession-match'^\d+:\d+:-?\d+$'-and$null-ne$status.inventoryCount-and$status.scanned-ge$status.inventoryCount){
         if($status.inventoryCount-eq 0-or@($parsed.relics|Where-Object{$_.rarity-eq 5}).Count){
             $uid=if([string]$parsed.metadata.uid-match'^\d{8,10}$'){[string]$parsed.metadata.uid}

@@ -2,7 +2,11 @@
 $ErrorActionPreference='Stop';$base=$PSScriptRoot;$utf8=New-Object Text.UTF8Encoding($false)
 $statusPath=Join-Path $JobDirectory 'status.json';$stopPath=Join-Path $JobDirectory 'stop'
 $state=@{kind='live';state='starting';scanned=0;matched=0;marked=0;unlocked=0;attempted=0;equippedLow=0;pending=0;upgrade=[bool]$Upgrade;confirmedSteps=0;submittedSteps=0;kept=0;passes=1;totalInspected=0;skipped=0;unrecognized=0;preview=[bool]$PreviewOnly;message='正在连接当前游戏…'}
-function Save-State([string]$Name,[string]$Message){$script:state.state=$Name;$script:state.message=$Message;[IO.File]::WriteAllText($statusPath+'.tmp',(ConvertTo-Json $script:state -Depth 30 -Compress),$utf8);Move-Item -LiteralPath ($statusPath+'.tmp') -Destination $statusPath -Force}
+function Save-State([string]$Name,[string]$Message){
+    $script:state.state=$Name
+    $script:state.message=$Message
+    Write-LiveFile $statusPath (ConvertTo-Json $script:state -Depth 30 -Compress)
+}
 function Check-Stop {if((Test-Path -LiteralPath $stopPath)-or[RelicNative]::StopPressed()){throw(New-Object OperationCanceledException('已停止现场扫描。'))}}
 function Read-Region($Bitmap,$Rect,[string]$Name){$b=[RelicNative]::Crop($Bitmap,$Rect.x,$Rect.y,$Rect.width,$Rect.height);try{$file=Join-Path $JobDirectory ($Name+'.png');$b.Save($file,[Drawing.Imaging.ImageFormat]::Png);return ,(Read-MarkerOcr $file)}finally{$b.Dispose()}}
 function Read-LiveInventoryHeader($Frame){
@@ -170,7 +174,7 @@ function Save-Snapshot {
     if($null-eq$script:records){return};$snapshot=@{source='当前游戏画面';characters=@($plan.characters);relics=$script:records.ToArray();metadata=@{partial=($state.scanned-lt$state.inventoryCount-or$script:records.Count-lt$state.inventoryCount-or$state.unrecognized-gt 0-or$state.pending-gt 0);upgradeRequested=($plan.upgrade-eq$true);pending=[int]$state.pending;screenRead=$true;inventoryCount=$state.inventoryCount;unrecognized=$state.unrecognized}}
     if($plan.accountUid){$snapshot.metadata.uid=$plan.accountUid}
     if($plan.inventoryOnly-eq$true-and-not$plan.accountUid){$snapshot.metadata.unconfirmedAccount=$true}
-    [IO.File]::WriteAllText((Join-Path $JobDirectory 'snapshot.json'),(ConvertTo-Json $snapshot -Depth 30 -Compress),$utf8)
+    Write-LiveFile (Join-Path $JobDirectory 'snapshot.json') (ConvertTo-Json $snapshot -Depth 30 -Compress)
 }
 function Read-LiveInventoryAccount {
     $previous=$null
@@ -182,11 +186,6 @@ function Read-LiveInventoryAccount {
         Start-Sleep -Milliseconds 200
     }
     return $null
-}
-function Get-LiveGameSession($GameWindow){
-    $process=[Diagnostics.Process]::GetProcessById($GameWindow.ProcessId)
-    try{return ('{0}:{1}:{2}' -f $GameWindow.ProcessId,$process.StartTime.ToUniversalTime().Ticks,$GameWindow.Handle.ToInt64())}
-    finally{$process.Dispose()}
 }
 function Read-AfterEnhancement($Expected,[int]$Target){
     $lastError='强化后属性未能确认。'

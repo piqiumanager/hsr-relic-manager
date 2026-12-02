@@ -1,5 +1,6 @@
 ﻿$ErrorActionPreference='Stop';$base=Split-Path $PSScriptRoot -Parent;$utf8=New-Object Text.UTF8Encoding($false)
 . (Join-Path $base 'upgrade-core.ps1')
+. (Join-Path $base 'live-core.ps1')
 $tokens=$null;$errors=$null;$ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $base 'server.ps1'),[ref]$tokens,[ref]$errors)
 if($errors.Count){throw 'Server syntax failed'}
 foreach($f in $ast.FindAll({param($n)$n-is[Management.Automation.Language.FunctionDefinitionAst]},$true)){Invoke-Expression $f.Extent.Text}
