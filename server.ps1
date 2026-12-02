@@ -64,7 +64,10 @@ function Send-BackgroundAsset($stream,[string]$Route){
     if($name-notmatch'^[a-z0-9-]+\.webp$'){Send-Response $stream 404 (Json @{error='资源不存在'});return}
     $credits=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $base 'source/backgrounds/credits.json'),$utf8))
     if($name-notin @($credits.images|ForEach-Object{$_.id+'.webp'})){Send-Response $stream 404 (Json @{error='资源不存在'});return}
-    $bytes=[IO.File]::ReadAllBytes((Join-Path $base ('source/backgrounds/'+$name)))
+    Send-WebpAsset $stream ('source/backgrounds/'+$name)
+}
+function Send-WebpAsset($stream,[string]$RelativePath){
+    $bytes=[IO.File]::ReadAllBytes((Join-Path $base $RelativePath))
     $header=[Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Type: image/webp`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`nCache-Control: private, max-age=86400`r`nX-Content-Type-Options: nosniff`r`n`r`n");$stream.Write($header,0,$header.Length);$stream.Write($bytes,0,$bytes.Length);$stream.Flush()
 }
 function Read-LocalRequest($stream) {
@@ -287,7 +290,7 @@ try {
                 Send-Response $stream 403 (Json @{error='无效主机'})
             } elseif ($route -eq '/' -and $method -eq 'GET') {
                 $html = [System.IO.File]::ReadAllText($pagePath, $utf8)
-                $config = '<script>globalThis.LOCAL_CONFIG={token:"' + $token + '",appearance:'+(Json (Get-Appearance))+',roster:'+(Json (Get-AccountRoster))+'};</script>'
+                $config = '<script>globalThis.LOCAL_CONFIG={token:"' + $token + '",appearance:'+(Json (Get-Appearance))+',roster:'+(Json (Get-AccountRoster))+',bagReady:'+(Json ([bool]$script:liveBag))+'};</script>'
                 $html = $html.Replace('<script>', $config + '<script>')
                 Send-Response $stream 200 $html 'text/html; charset=utf-8'
             } elseif ($route -eq '/favicon.ico') {
@@ -296,13 +299,15 @@ try {
                 Send-OcrAsset $stream $route
             } elseif ($route.StartsWith('/source/backgrounds/') -and $method -eq 'GET') {
                 Send-BackgroundAsset $stream $route
+            } elseif ($route -ceq '/source/avatars/five-stars.webp' -and $method -eq 'GET') {
+                Send-WebpAsset $stream 'source/avatars/five-stars.webp'
             } elseif ($route.StartsWith('/api/')) {
                 if ($headers['x-relic-token'] -ne $token -or ($headers['origin'] -and $headers['origin'] -ne $origin)) {
                     Send-Response $stream 403 (Json @{error='请求校验失败，请从本机工具页面重试。'})
                 } elseif ($route -eq '/api/roster' -and $method -eq 'GET') {
                     Send-Response $stream 200 (Json (Get-AccountRoster))
-                } elseif ($route -eq '/api/roster/start' -and $method -eq 'POST') {
-                    try{Send-Response $stream 200 (Json (Start-AccountRoster))}catch{Send-Response $stream 400 (Json @{error=$_.Exception.Message})}
+                } elseif ($route -eq '/api/roster' -and $method -eq 'POST') {
+                    try{Send-Response $stream 200 (Json (Save-ManualRoster (ConvertFrom-Json $request.body)))}catch{Send-Response $stream 400 (Json @{error=$_.Exception.Message})}
                 } elseif ($route -eq '/api/appearance' -and $method -eq 'GET') {
                     Send-Response $stream 200 (Json (Get-Appearance))
                 } elseif ($route -eq '/api/appearance' -and $method -eq 'POST') {
@@ -338,7 +343,7 @@ try {
                     if($script:markerJob){[IO.File]::WriteAllText((Join-Path $script:markerJob.directory 'stop'),'stop',$utf8)}
                     Send-Response $stream 200 (Json @{state='stopping';message='已请求停止，脚本会在下一次输入前停下。'})
                 } elseif ($route -eq '/api/health' -and $method -eq 'GET') {
-                    Send-Response $stream 200 (Json @{state='ok';version='1.6.3';capture='Reliquary v0.20.0';scoring='Fribbels';marker='Chinese Windows OCR'})
+                    Send-Response $stream 200 (Json @{state='ok';version='1.6.4';capture='Reliquary v0.20.0';scoring='Fribbels';marker='Chinese Windows OCR'})
                 } elseif ($route -eq '/api/exit' -and $method -eq 'POST') {
                     Send-Response $stream 200 (Json @{state='closing'})
                     if($script:markerJob){[IO.File]::WriteAllText((Join-Path $script:markerJob.directory 'stop'),'stop',$utf8)}

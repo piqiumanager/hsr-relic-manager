@@ -9,16 +9,22 @@
     if(-not$inventoryOnly){
         $data=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $base 'source/data.json'),$utf8))
         Assert-AccountRoster $roster $data|Out-Null
+        if(-not$script:liveBag){throw '请先点击“读取背包”。'}
     }
     $Body.settings.scope='owned'
     $characters=if(-not$inventoryOnly){$roster.characters}
     $profile=@{settings=$Body.settings;characters=@($characters|Where-Object{$_});requireOwned=(-not$inventoryOnly);inventoryOnly=$inventoryOnly;maxMarks=$ValidationMarks;unfinishedOnly=$false;averageThreshold=80;currentThreshold=80;allowUnlockLowPotential=(-not$inventoryOnly);upgrade=($Body.upgrade-eq$true-and-not$Body.previewOnly)}
-    if(-not$inventoryOnly){$profile.accountUid=$roster.accountUid;$profile.rosterDigest=$roster.digest}
+    if(-not$inventoryOnly){
+        $profile.accountUid=$script:liveBag.uid
+        $profile.gameSession=$script:liveBag.session
+        $profile.rosterDigest=$roster.digest
+    }
     [IO.File]::WriteAllText($file,(Json $profile),$utf8)
     $args='-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "'+(Join-Path $base 'live.ps1')+'" -JobDirectory "'+$dir+'" -PlanPath "'+$file+'" -DataRoot "'+$dataBase+'"'
     if($Body.previewOnly){$args+=' -PreviewOnly'};if($Body.upgrade-eq$true-and-not$Body.previewOnly){$args+=' -Upgrade'}
     $p=Start-GameWorker $args
-    $script:markerJob=@{id=$id;directory=$dir;process=$p;started=Get-Date;kind='live';allowUnlockLowPotential=$true;upgrade=($Body.upgrade-eq$true-and-not$Body.previewOnly)}
+    if($inventoryOnly){$script:liveBag=$null}
+    $script:markerJob=@{id=$id;directory=$dir;process=$p;started=Get-Date;kind='live';inventoryOnly=$inventoryOnly;allowUnlockLowPotential=(-not$inventoryOnly);upgrade=($Body.upgrade-eq$true-and-not$Body.previewOnly)}
     return @{kind='live';state='starting';jobId=$id;inventoryOnly=$inventoryOnly}
 }
 function Accept-LiveDecision($Decision){
@@ -31,11 +37,21 @@ function Accept-LiveDecision($Decision){
 }
 function Get-LiveSnapshot {
     if(-not$script:markerJob-or$script:markerJob.kind-ne'live'){throw '没有现场读取记录。'}
-    $file=Join-Path $script:markerJob.directory 'snapshot.json';if(-not(Test-Path -LiteralPath $file)){return Json @{state='empty'}}
-    $raw=[IO.File]::ReadAllText($file,$utf8);$parsed=ConvertFrom-Json $raw;$status=Get-MarkerStatus;$id=$script:markerJob.id
+    $status=Get-MarkerStatus
+    if($status.requiresBagRead){$script:liveBag=$null}
+    $file=Join-Path $script:markerJob.directory 'snapshot.json'
+    if(-not(Test-Path -LiteralPath $file)){return Json @{state='empty';ready=[bool]$script:liveBag}}
+    $raw=[IO.File]::ReadAllText($file,$utf8);$parsed=ConvertFrom-Json $raw;$id=$script:markerJob.id
+    if($script:markerJob.inventoryOnly-and$status.state-in @('complete','partial')-and$status.gameSession-match'^\d+:\d+:-?\d+$'-and$null-ne$status.inventoryCount-and$status.scanned-ge$status.inventoryCount){
+        if($status.inventoryCount-eq 0-or@($parsed.relics|Where-Object{$_.rarity-eq 5}).Count){
+            $uid=if([string]$parsed.metadata.uid-match'^\d{8,10}$'){[string]$parsed.metadata.uid}
+            $script:liveBag=@{session=$status.gameSession;uid=$uid}
+        }
+    }
+    $ready=Json ([bool]$script:liveBag)
     if(-not$parsed.metadata.partial-and-not$parsed.metadata.unrecognized-and-not$parsed.metadata.pending-and$status.state-eq'complete'){
       $script:capture=@{id=$id;state='complete';json=$raw;started=Get-Date};$dir=Join-Path $dataBase 'captures';[IO.Directory]::CreateDirectory($dir)|Out-Null;[IO.File]::WriteAllText((Join-Path $dir ($id+'.json')),$raw,$utf8)
-      return '{"state":"complete","captureId":'+(Json $id)+',"data":'+$raw+'}'
+      return '{"state":"complete","ready":'+$ready+',"captureId":'+(Json $id)+',"data":'+$raw+'}'
     }
-    return '{"state":"partial","data":'+$raw+'}'
+    return '{"state":"partial","ready":'+$ready+',"data":'+$raw+'}'
 }

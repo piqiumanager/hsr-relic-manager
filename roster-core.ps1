@@ -144,10 +144,13 @@ function Get-RosterDigest([string]$Uid,$Characters){
     try{return [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-','').ToLowerInvariant()}finally{$sha.Dispose()}
 }
 function Assert-AccountRoster($Roster,$Data){
-    if($Roster.state-ne'complete'-or$Roster.complete-ne$true-or$Roster.source-ne'game-character-ocr'-or[string]$Roster.accountUid-notmatch'^[0-9]{8,10}$'){throw '请先在“账号角色”中完整读取当前账号。'}
-    $characters=@($Roster.characters);if($characters.Count-lt 1-or$characters.Count-gt 200-or$Roster.visitedCount-lt$characters.Count){throw '账号五星名单为空或不完整。'}
+    $manual=$Roster.source-eq'manual'
+    if($Roster.state-ne'complete'-or$Roster.complete-ne$true){throw '请先在“账号角色”勾选并保存至少一位五星角色。'}
+    if(-not$manual-and($Roster.source-ne'game-character-ocr'-or[string]$Roster.accountUid-notmatch'^[0-9]{8,10}$')){throw '角色名单无效。'}
+    $characters=@($Roster.characters)
+    if($characters.Count-lt 1-or$characters.Count-gt 200-or(-not$manual-and$Roster.visitedCount-lt$characters.Count)){throw '账号五星名单为空或不完整。'}
     $seen=@{};foreach($c in $characters){$id=[string]$c.id;$meta=$Data.charNames.PSObject.Properties[$id];if(-not$meta-or$meta.Value.rarity-ne 5-or$seen.ContainsKey($id)){throw '账号名单存在未知角色、四星或重复角色。'};$seen[$id]=$true
       if(-not$Data.profiles.PSObject.Properties[$id]){throw ('已有五星缺少评分权重：'+$meta.Value.name+'。请更新数据后再筛选。')}
     }
-    if($Roster.digest-cne(Get-RosterDigest $Roster.accountUid $characters)){throw '账号名单校验不通过，请重新读取。'};return $true
+    if($Roster.digest-cne(Get-RosterDigest $(if($manual){''}else{$Roster.accountUid}) $characters)){throw '账号名单校验不通过，请重新保存。'};return $true
 }

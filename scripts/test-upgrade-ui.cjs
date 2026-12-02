@@ -16,7 +16,7 @@ const root=path.resolve(__dirname,'..'),origin=process.env.HSR_TEST_ORIGIN||'htt
    if(p==='/api/live/start'){starts.push(route.request().postDataJSON());active=true;index=0;return reply({kind:'live',state:'starting'});}
    if(p==='/api/marker/status')return reply(!active?{state:'idle'}:index<queue.length?{kind:'live',upgrade:true,state:'awaitingScore',request:queue[index],scanned:1,inventoryCount:1}:{kind:'live',upgrade:true,state:terminalState,confirmedSteps:5,marked:0,message:'已核实强化至 +15'});
    if(p==='/api/live/decision'){answers.push(route.request().postDataJSON());index++;return reply({state:'accepted'});}
-   if(p==='/api/live/snapshot')return reply({state:terminalState==='complete'?'complete':'partial',data:{source:'synthetic',relics:[{...finalRaw,_uid:'synthetic-upgrade'}],metadata:{partial:false,screenRead:true,upgradeRequested:true}}});
+   if(p==='/api/live/snapshot')return reply({state:terminalState==='complete'?'complete':'partial',ready:true,data:{source:'synthetic',relics:[{...finalRaw,_uid:'synthetic-upgrade'}],metadata:{partial:false,screenRead:true,upgradeRequested:true}}});
    if(route.request().method()==='POST')throw Error('Unmocked game action: '+p);return route.continue();
   });
   await page.goto(origin);await page.waitForFunction(()=>!!globalThis.RelicDesk);await page.locator('#upgradeModeBtn').click();assert.equal(await page.locator('#markBtn').innerText(),'开始强化并弃置');assert.equal(await page.locator('#markBtn').isEnabled(),true);assert.equal(await page.evaluate(()=>RelicDesk.imported),null);
@@ -33,6 +33,6 @@ const root=path.resolve(__dirname,'..'),origin=process.env.HSR_TEST_ORIGIN||'htt
   terminalState='complete';queue=[request(fixtures.high[2],61,'score')];await page.locator('#markBtn').click();await page.waitForFunction(()=>document.getElementById('phase').textContent==='未全部完成'&&!document.getElementById('markBtn').disabled);assert.equal(await page.locator('#unfinishedWarningBtn').isVisible(),true,'A complete status cannot conceal an unfinished +6');
   queue=fixtures.high.slice(2).map((r,i)=>request(r,70+i,i?'upgrade-after':'score'));finalRaw=fixtures.high.at(-1);await page.locator('#markBtn').click();await page.waitForFunction(()=>document.getElementById('phase').textContent==='已完成'&&!document.getElementById('markBtn').disabled);assert.equal(await page.locator('#unfinishedWarningBtn').isVisible(),false,'Retry can finish remaining work without restarting the app');
   for(const viewport of [{width:780,height:620},{width:390,height:844}]){await page.setViewportSize(viewport);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);assert.equal(await page.locator('#stopBtn').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),true);}
-  assert.deepEqual(errors,[]);console.log('Direct enhancement UI passed: no capture prerequisite, +3 rescore until +15, one row per relic, equipped warning and responsive layout. Game input: 0.');
+  assert.deepEqual(errors,[]);console.log('Direct enhancement UI passed: verified inventory readiness, +3 rescore until +15, one row per relic, equipped warning and responsive layout. Game input: 0.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1)});

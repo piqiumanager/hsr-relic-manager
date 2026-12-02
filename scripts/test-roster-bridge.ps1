@@ -1,31 +1,44 @@
 ﻿$ErrorActionPreference='Stop';$root=Split-Path $PSScriptRoot -Parent;$base=$root;$utf8=New-Object Text.UTF8Encoding($false);$checks=0;$starts=0
 . (Join-Path $root 'roster-core.ps1');. (Join-Path $root 'roster-server.ps1');. (Join-Path $root 'live-core.ps1');. (Join-Path $root 'live-server.ps1')
 $dataBase=Join-Path $root ('work/roster-bridge-'+[Guid]::NewGuid().ToString('N'));[IO.Directory]::CreateDirectory($dataBase)|Out-Null;$ValidationMarks=0
-function Json($v){ConvertTo-Json -InputObject $v -Depth 30 -Compress}
+function Json($v){ConvertTo-Json $v -Depth 30 -Compress}
 function Assert($v,$m){if(-not$v){throw $m};$script:checks++}
-function Bad($fn,$name){$bad=$false;try{& $fn|Out-Null}catch{$bad=$true};Assert $bad $name}
-function Assert-MarkerIdle {}
-function Start-GameWorker($Arguments){$script:starts++;$script:lastArgs=$Arguments;return [pscustomobject]@{HasExited=$false}}
-Assert ((Get-AccountRoster).state-eq'empty') 'Fresh install has no invented ownership'
-$body=@{settings=@{current=80;average=80;best=0;scope='all'};upgrade=$true;previewOnly=$false}
-Bad {Start-LiveWorker $body} 'Neither all-character settings nor missing roster can start worker';Assert ($starts-eq 0) 'Missing roster launches no process'
-$chars=@(@{id='1003';name='姬子';rarity=5;path='智识';level=80});$r=@{state='complete';complete=$true;source='game-character-ocr';accountUid='900000001';characters=$chars;visitedCount=2;digest=(Get-RosterDigest '900000001' $chars)}
-[IO.File]::WriteAllText((Join-Path $dataBase 'account-roster.json'),(Json $r),$utf8)
-Assert ((Get-AccountRoster).characters.Count-eq 1) 'Completed scan reloads from local storage'
-$job=Start-LiveWorker $body;$plan=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $markerJob.directory 'plan.json'),$utf8))
-Assert ($plan.settings.scope-eq'owned'-and$plan.characters[0].id-eq'1003'-and$plan.characters.Count-eq 1) 'Backend forces the stored account roster rather than client all settings'
-Assert ($plan.requireOwned-eq$true-and$plan.accountUid-eq'900000001'-and$plan.rosterDigest-eq$r.digest) 'Live plan binds UID and roster digest'
-Assert ($plan.upgrade-eq$true) 'Enhancement uses the same owned list'
-$job=Start-AccountRoster;Assert ($job.kind-eq'roster'-and$lastArgs-match'roster.ps1') 'Dedicated reader worker starts'
-Assert ((Get-AccountRoster).state-eq'reading') 'Refresh immediately invalidates previous account roster'
-$before=$starts;Bad {Start-LiveWorker $body} 'Partial refresh cannot fall back to old or all characters';Assert ($starts-eq$before) 'Incomplete refresh cannot launch a relic worker'
-[IO.File]::WriteAllText((Join-Path $dataBase 'account-roster.json'),'{broken',$utf8);Assert ((Get-AccountRoster).state-eq'invalid') 'Corrupt roster is not used'
-Add-Type -TypeDefinition 'public static class RelicNative {public static int Taps;public static void TapNavigation(object w,string key){Taps++;}}'
-. (Join-Path $root 'roster-navigation.ps1')
-function Check-Stop {}
-function Start-Sleep {}
-function Open-GameAccountMenu {return @{accountUid='900000001'}}
-Bad {Assert-RosterAccount '900000002'} 'Current game account mismatch blocks before returning to relic execution'
-Assert ([RelicNative]::Taps-eq 0) 'Account mismatch causes no follow-up game input'
-Assert-RosterAccount '900000001';Assert ([RelicNative]::Taps-eq 1) 'Matching account returns from the read-only menu check'
-Write-Output ('Roster persistence/API checks passed: '+$checks+'; worker starts mocked, no game input.')
+function Bad($fn,$m){$bad=$false;try{& $fn|Out-Null}catch{$bad=$true};Assert $bad $m}
+function Assert-MarkerIdle {if($script:busy){throw 'Busy mock'}}
+function Start-GameWorker($Arguments){$script:starts++;return [pscustomobject]@{HasExited=$false}}
+function Get-MarkerStatus {return $script:mockStatus}
+Assert ((Get-AccountRoster).state-eq'empty') 'Fresh install shows no selected characters'
+$chars=@(@{id='1003';name='姬子';rarity=5})
+$legacy=@{state='complete';complete=$true;source='game-character-ocr';accountUid='900000001';characters=$chars;visitedCount=1;digest=(Get-RosterDigest '900000001' $chars)}
+$rosterFile=Join-Path $dataBase 'account-roster.json'
+[IO.File]::WriteAllText($rosterFile,(Json $legacy),$utf8)
+Assert ((Get-AccountRoster).state-eq'draft') 'A previous game roster is shown only as a draft'
+$record=Save-ManualRoster @{ids=@('1003','1303')}
+$read=Get-AccountRoster
+Assert ($record.source-eq'manual'-and$read.complete-and$read.characters.Count-eq 2-and$read.characters[0].name-eq'姬子') 'Save and reload canonical five-star choices'
+Assert ($starts-eq 0) 'Selecting and saving characters never starts a game worker'
+Bad {Save-ManualRoster @{ids=@('1001')}} 'Four-star entries are rejected'
+Bad {Save-ManualRoster @{ids=@('1003','1003')}} 'Duplicate entries are rejected'
+Bad {Save-ManualRoster @{ids=@('9999')}} 'Unknown entries are rejected'
+Bad {Save-ManualRoster @{ids=@('1514')}} 'An entry without scoring weights cannot be used for cleanup'
+$script:busy=$true;Bad {Save-ManualRoster @{ids=@('1003')}} 'Selection stays fixed while a game task is active';$script:busy=$false
+Assert ((Get-AccountRoster).digest-ceq$record.digest) 'A rejected change leaves the saved selection usable'
+$start=@{settings=@{current=80;average=80;best=0;scope='all'};upgrade=$true;previewOnly=$false}
+Bad {Start-LiveWorker $start} 'Manual selection alone cannot begin before the inventory read'
+$preview=@{settings=@{current=80;average=80;best=0;scope='all'};previewOnly=$true}
+Start-LiveWorker $preview|Out-Null
+$snapshot=@{relics=@(@{rarity=5});metadata=@{uid='900000001';partial=$true;unrecognized=1}}
+[IO.File]::WriteAllText((Join-Path $markerJob.directory 'snapshot.json'),(Json $snapshot),$utf8)
+$script:mockStatus=@{state='stopped';inventoryCount=2;scanned=1;gameSession='123:456:789'}
+Assert (-not(ConvertFrom-Json (Get-LiveSnapshot)).ready) 'Stopping a read does not authorize cleanup'
+$script:mockStatus=@{state='partial';inventoryCount=2;scanned=2;gameSession='123:456:789'}
+Assert ((ConvertFrom-Json (Get-LiveSnapshot)).ready) 'A completed traversal with individual missed items does not block scanning the bag again'
+$job=Start-LiveWorker $start
+$plan=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $markerJob.directory 'plan.json'),$utf8))
+Assert ($plan.rosterDigest-ceq$record.digest-and$plan.settings.scope-eq'owned'-and$plan.characters.Count-eq 2-and$plan.upgrade) 'Scoring and enhancement use the saved choices'
+Assert ($plan.gameSession-ceq'123:456:789'-and$plan.accountUid-ceq'900000001') 'Execution stays bound to the game window and optional UID read from the bag'
+$script:mockStatus=@{state='failed';requiresBagRead=$true}
+Assert (-not(ConvertFrom-Json (Get-LiveSnapshot)).ready) 'Different game sessions invalidate the preview'
+$result=Save-ManualRoster @{ids=@()}
+Assert ($result.state-eq'empty'-and(Get-AccountRoster).characters.Count-eq 0) 'Clearing checkboxes removes saved characters'
+Write-Output ('Manual roster persistence and game preview gate passed: '+$checks+' checks; no native game input.')

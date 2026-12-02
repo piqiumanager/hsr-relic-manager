@@ -183,6 +183,11 @@ function Read-LiveInventoryAccount {
     }
     return $null
 }
+function Get-LiveGameSession($GameWindow){
+    $process=[Diagnostics.Process]::GetProcessById($GameWindow.ProcessId)
+    try{return ('{0}:{1}:{2}' -f $GameWindow.ProcessId,$process.StartTime.ToUniversalTime().Ticks,$GameWindow.Handle.ToInt64())}
+    finally{$process.Dispose()}
+}
 function Read-AfterEnhancement($Expected,[int]$Target){
     $lastError='强化后属性未能确认。'
     foreach($mode in @(0,1,2,3)){
@@ -303,22 +308,26 @@ try{
     $plan=ConvertFrom-Json ([IO.File]::ReadAllText($PlanPath,$utf8));$data=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $base 'source/data.json'),$utf8))
     if(($plan.upgrade-eq$true)-ne[bool]$Upgrade){throw '强化任务参数不一致。'}
     $materialHeader=@{x=1320;y=450;width=575;height=230};$materialSlots=@{x=1330;y=650;width=565;height=295};$rulesRegion=@{x=950;y=180;width=940;height=800};$levelRow=@{x=1350;y=115;width=545;height=80}
-    [RelicNative]::Activate($window)
+    $state.gameSession=Get-LiveGameSession $window
     if($plan.inventoryOnly-eq$true){
         if(-not$PreviewOnly-or$Upgrade-or$plan.requireOwned-eq$true){throw '背包读取模式不允许标记或强化。'}
         $state.inventoryOnly=$true
     }else{
-        if($plan.requireOwned-ne$true-or$plan.settings.scope-ne'owned'-or@($plan.characters).Count-lt 1){throw '当前账号五星名单未就绪。'}
-        if($plan.rosterDigest-cne(Get-RosterDigest $plan.accountUid $plan.characters)){throw '账号名单校验不通过。'}
-        Assert-RosterAccount $plan.accountUid
+        if($plan.requireOwned-ne$true-or$plan.settings.scope-ne'owned'-or@($plan.characters).Count-lt 1){throw '请先勾选五星角色。'}
+        if($plan.rosterDigest-cne(Get-RosterDigest '' $plan.characters)){throw '角色名单校验不通过，请重新保存。'}
+        if($state.gameSession-cne$plan.gameSession){$state.requiresBagRead=$true;throw '游戏窗口已重新打开，请重新读取背包。'}
     }
+    [RelicNative]::Activate($window)
     Open-LiveInventory
     Open-LiveRelicTab
-    [RelicNative]::ClickGrid($window,$layout.allTab[0],$layout.allTab[1]);Start-Sleep -Milliseconds 300
     if($plan.inventoryOnly-eq$true){
         $uid=Read-LiveInventoryAccount
         $plan|Add-Member -NotePropertyName accountUid -NotePropertyValue $uid -Force
+    }elseif($plan.accountUid-and(Read-LiveInventoryAccount)-cne$plan.accountUid){
+        $state.requiresBagRead=$true
+        throw '当前游戏账号无法与上次背包核对，请重新读取背包。'
     }
+    [RelicNative]::ClickGrid($window,$layout.allTab[0],$layout.allTab[1]);Start-Sleep -Milliseconds 300
     [RelicNative]::ScrollToTop($window,700,450);[RelicNative]::ClickGrid($window,$layout.first[0],$layout.first[1]);Start-Sleep -Milliseconds 350
     $b=[RelicNative]::Capture($window);try{$state.inventoryCount=Get-LiveInventoryCount (Read-Region $b @{x=1490;y=30;width=360;height=65} 'count')}finally{$b.Dispose()}
     Invoke-LiveTraversal

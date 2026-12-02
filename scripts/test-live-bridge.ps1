@@ -5,7 +5,7 @@ function Json($v){ConvertTo-Json $v -Depth 30 -Compress}
 function Assert($v,$name){if(-not$v){throw $name};$script:checks++}
 function Assert-MarkerIdle {}
 function Start-GameWorker($arguments){$script:starts++;$script:arguments=$arguments;return [pscustomobject]@{HasExited=$false}}
-$chars=@(@{id='1003';rarity=5});[IO.Directory]::CreateDirectory($dataBase)|Out-Null;[IO.File]::WriteAllText((Join-Path $dataBase 'account-roster.json'),(Json @{state='complete';complete=$true;source='game-character-ocr';accountUid='900000001';characters=$chars;visitedCount=1;digest=(Get-RosterDigest '900000001' $chars)}),$utf8)
+[IO.Directory]::CreateDirectory($dataBase)|Out-Null;Save-ManualRoster @{ids=@('1003')}|Out-Null
 $body=@{settings=@{current=75;average=70;best=85;scope='all'};previewOnly=$true}
 $job=Start-LiveWorker $body
 Assert ($job.kind-eq'live'-and$script:starts-eq 1) 'One-click starts current-screen worker without capture ID'
@@ -21,13 +21,13 @@ function Get-MarkerStatus {return @{state='stopped'}}
 $raw=@{relics=@(@{_uid='synthetic';rarity=5});metadata=@{partial=$true;unrecognized=0}}
 [IO.File]::WriteAllText((Join-Path $markerJob.directory 'snapshot.json'),(Json $raw),$utf8)
 $snapshot=ConvertFrom-Json (Get-LiveSnapshot);Assert ($snapshot.state-eq'partial'-and-not$snapshot.captureId) 'Partial snapshot cannot authorize enhancement'
-function Get-MarkerStatus {return @{state='complete'}}
+function Get-MarkerStatus {return @{state='complete';inventoryCount=1;scanned=1;gameSession='123:456:789'}}
 $raw.metadata.partial=$false;[IO.File]::WriteAllText((Join-Path $markerJob.directory 'snapshot.json'),(Json $raw),$utf8)
 $snapshot=ConvertFrom-Json (Get-LiveSnapshot);Assert ($snapshot.captureId-eq$markerJob.id-and$capture.state-eq'complete') 'Complete snapshot persisted without relogin'
 $raw.metadata.unrecognized=1;[IO.File]::WriteAllText((Join-Path $markerJob.directory 'snapshot.json'),(Json $raw),$utf8)
-$snapshot=ConvertFrom-Json (Get-LiveSnapshot);Assert ($snapshot.state-eq'partial'-and-not$snapshot.captureId) 'Unrecognized items cannot authorize enhancement even after full traversal'
+$snapshot=ConvertFrom-Json (Get-LiveSnapshot);Assert ($snapshot.state-eq'partial'-and-not$snapshot.captureId) 'An unrecognized item prevents treating the snapshot as a complete saved backup'
 $body.upgrade=$true;$body.previewOnly=$false;Start-LiveWorker $body|Out-Null
-Assert ($arguments-match' -Upgrade'-and$markerJob.upgrade-eq$true) 'Enhancement starts without a complete inventory snapshot'
+Assert ($arguments-match' -Upgrade'-and$markerJob.upgrade-eq$true) 'Enhancement works from a completed read even if the saved backup is incomplete'
 [IO.File]::WriteAllText((Join-Path $dataBase 'account-roster.json'),(Json @{state='empty';complete=$false;characters=@()}),$utf8)
 $body.settings.scope='owned';$starts=$script:starts;$bad=$false;try{Start-LiveWorker $body}catch{$bad=$true};Assert ($bad-and$script:starts-eq$starts) 'Missing owned roster rejected before worker launch'
 $body.previewOnly=$true;$body.upgrade=$false

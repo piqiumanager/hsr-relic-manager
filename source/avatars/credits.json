@@ -1,0 +1,466 @@
+{
+  "copyright": "Character avatar artwork © HoYoverse.",
+  "columns": 10,
+  "rows": 8,
+  "tile": 72,
+  "file": "five-stars.webp",
+  "sha256": "5496eddbdbefee89c4a1ef3bf3e414d1f0ea38e6d837c1a1d02ff357856c9b01",
+  "images": [
+    {
+      "id": "1003",
+      "name": "姬子",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1003.png",
+      "sha256": "0a58db801a8007564e7dcfc6e8050629312ff1ea3ba5d6e86c1435317305ebc6"
+    },
+    {
+      "id": "1004",
+      "name": "瓦尔特",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1004.png",
+      "sha256": "5beb7903954753d00cc2fdf5ad548d27313110e0e824403442d4548ba96de3c0"
+    },
+    {
+      "id": "1005",
+      "name": "卡芙卡",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1005.png",
+      "sha256": "da2892dfd0d2205a4ca387a396922aec25295df10d96c49abfd321db3338523b"
+    },
+    {
+      "id": "1006",
+      "name": "银狼",
+      "source": "https://enka.network/ui/hsr/SpriteOutput/AvatarRoundIcon/1006.png",
+      "sha256": "3931ccba6e5dd8f3a2c7d5a33f8f9d04df7c2206a32570470d0d0e8b0fa49b57"
+    },
+    {
+      "id": "1014",
+      "name": "Saber",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1014.png",
+      "sha256": "188ff6bc5f66f35f0b3944ff0b5959d8333fedc1c784e03006417d360f74a323"
+    },
+    {
+      "id": "1015",
+      "name": "Archer",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1015.png",
+      "sha256": "e4c8d948cbad11b2ce03500be2d323c17be37bcabf0eb04ce87a213a68803928"
+    },
+    {
+      "id": "1101",
+      "name": "布洛妮娅",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1101.png",
+      "sha256": "1fd43f2a32d3981e0baddd673f0e9159ba50a576073d3846e1dc5267df3c9d8c"
+    },
+    {
+      "id": "1102",
+      "name": "希儿",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1102.png",
+      "sha256": "347a0f0a3728fb087d491f39134ec1d1e88907601c9c54ede70fcaa10c09bf2f"
+    },
+    {
+      "id": "1104",
+      "name": "杰帕德",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1104.png",
+      "sha256": "10dcc5d3c32ea2c988c97708dcea5fe240dfc810b786f3dc3c28f08b2ca02c12"
+    },
+    {
+      "id": "1107",
+      "name": "克拉拉",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1107.png",
+      "sha256": "4d767ee4115f12e36cc63b32484d38ebc105dc648a43a129f6e0443f88bb1b4b"
+    },
+    {
+      "id": "1112",
+      "name": "托帕&账账",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1112.png",
+      "sha256": "2b27256cb354269ca05d11c3bf21ec7a47e47a63733404f6245b809c235011af"
+    },
+    {
+      "id": "1203",
+      "name": "罗刹",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1203.png",
+      "sha256": "2c4b2449325813611c920952cbb77c3f370312012a2f1da31125fa7d1c640cf6"
+    },
+    {
+      "id": "1204",
+      "name": "景元",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1204.png",
+      "sha256": "09dbf666316836ab2882649b3d3b9c7ea6e22951663fd914c62458295e17d55c"
+    },
+    {
+      "id": "1205",
+      "name": "刃",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1205.png",
+      "sha256": "6a00d53ce03b406f31f543e78f3be21bdae481732fecb4079913b35cd6b0ff36"
+    },
+    {
+      "id": "1208",
+      "name": "符玄",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1208.png",
+      "sha256": "f390518210ecaaa920407a38fcb8b1348a1a39db3d0ee17a5e2e21468c708cfb"
+    },
+    {
+      "id": "1209",
+      "name": "彦卿",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1209.png",
+      "sha256": "ed10ad1daa386af4a2270f80ee03d630f20eac662a1b7232d1026419443fdada"
+    },
+    {
+      "id": "1211",
+      "name": "白露",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1211.png",
+      "sha256": "0a6efdadf05fb4e68c2063e9144558df5d99b82d198783631fb8fbdbd8016149"
+    },
+    {
+      "id": "1212",
+      "name": "镜流",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1212.png",
+      "sha256": "99dff580fde1717ff171e7f9270c94e892aac1cb91db6f5d294ced3c9b801cdf"
+    },
+    {
+      "id": "1213",
+      "name": "丹恒•饮月",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1213.png",
+      "sha256": "8dc7e1b75e990423f49d656831df65bfeae6fa106b0aee4cd415765c7ff5ca88"
+    },
+    {
+      "id": "1217",
+      "name": "藿藿",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1217.png",
+      "sha256": "2bb4125af84ccee41a69890755b22ae03b622a72c3d8dbb6b6762d3c58143be5"
+    },
+    {
+      "id": "1218",
+      "name": "椒丘",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1218.png",
+      "sha256": "f47b7d7044f5b3a9d6c95da1eac3e16dcba3c618f0f70e082ead1638332bd68a"
+    },
+    {
+      "id": "1220",
+      "name": "飞霄",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1220.png",
+      "sha256": "91383785ccdeee744602a5b21b9c90e4897cf0a2ec3a8b0d2530efa9994b50ca"
+    },
+    {
+      "id": "1221",
+      "name": "云璃",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1221.png",
+      "sha256": "ca9f827b3d77a7fd8fc640adc982885d1705bd527ace4d3ab2e9a60c403fabfa"
+    },
+    {
+      "id": "1222",
+      "name": "灵砂",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1222.png",
+      "sha256": "67d4222e73eb2e2fbb78d728970dcade6694384e7ff1f39f4bd8dc6db8dbb7ec"
+    },
+    {
+      "id": "1225",
+      "name": "忘归人",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1225.png",
+      "sha256": "b0107f3307a080ba34cdcd2dbde796c96130727f4ff85d0d48fb40b88d44c4fa"
+    },
+    {
+      "id": "1302",
+      "name": "银枝",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1302.png",
+      "sha256": "752354bb1f34342f3e4106a99afd846fb3f316d428103882445bc81bfcc22df0"
+    },
+    {
+      "id": "1303",
+      "name": "阮•梅",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1303.png",
+      "sha256": "c2ed2fe4ceab81082dd4d5cca29159a67960a072ada70c0d4e1cc6c8c82cbfb8"
+    },
+    {
+      "id": "1304",
+      "name": "砂金",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1304.png",
+      "sha256": "59d52e4c1be6fb2c4d1b7203853230fd639eefe941d85bafe9b920459a2b60d3"
+    },
+    {
+      "id": "1305",
+      "name": "真理医生",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1305.png",
+      "sha256": "3da1246c8949167b45e18da9ec3e8717e28e2a22691095fd717f427e8b8e2db2"
+    },
+    {
+      "id": "1306",
+      "name": "花火",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1306.png",
+      "sha256": "29e2988371159f74ec03b96d65437052311e051657ecfe3e13e93cfdc0efb73c"
+    },
+    {
+      "id": "1307",
+      "name": "黑天鹅",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1307.png",
+      "sha256": "32fad3566920428c34629e1c42895b22ca5b8b07f8bc1bc1b9e5f4022aa73fc0"
+    },
+    {
+      "id": "1308",
+      "name": "黄泉",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1308.png",
+      "sha256": "a64da6fbc603b05d317a0d8f67e3f586836eede326b89b8351bdb28e6d904488"
+    },
+    {
+      "id": "1309",
+      "name": "知更鸟",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1309.png",
+      "sha256": "47c44fc7b4349cf6d34aafd49554e5e4994719007a8046dbad2072150944a3bc"
+    },
+    {
+      "id": "1310",
+      "name": "流萤",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1310.png",
+      "sha256": "749d1e028e02a18e9ba933a61c080992badb7bf251c0b8c9571542f30699103f"
+    },
+    {
+      "id": "1313",
+      "name": "星期日",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1313.png",
+      "sha256": "b1acea79f6359372105c4b34991bb370010422d3e862d197cad7be2c3d4e7839"
+    },
+    {
+      "id": "1314",
+      "name": "翡翠",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1314.png",
+      "sha256": "eac30eb32477cb3e36580b8d03d28d24b83266cb836a8d296c000d42efc9dea0"
+    },
+    {
+      "id": "1315",
+      "name": "波提欧",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1315.png",
+      "sha256": "5b96d285167e3565a4b4e8f4fb8c3fb1885594e0f250660ce358e37c31873e1b"
+    },
+    {
+      "id": "1317",
+      "name": "乱破",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1317.png",
+      "sha256": "b44537107435b2dd3ed6d519ba53d024612a2592efc80070c05961e0606b1172"
+    },
+    {
+      "id": "1321",
+      "name": "大丽花",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1321.png",
+      "sha256": "789d987fdb0093d57eb9735bd9b0b73e9b455f344ebeccc16484b079b75d3b5f"
+    },
+    {
+      "id": "1401",
+      "name": "大黑塔",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1401.png",
+      "sha256": "b67f09e9cb7d04488234a91105d904b9275577bd4dccb3fa0e127bb8daed11d2"
+    },
+    {
+      "id": "1402",
+      "name": "阿格莱雅",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1402.png",
+      "sha256": "bb6d4342b1885db7a9e7835380437154b76b967d6d441e121f98b96ae2bed6fe"
+    },
+    {
+      "id": "1403",
+      "name": "缇宝",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1403.png",
+      "sha256": "2e72967359a16278c1796deaf475c534774b7c981ef00b8616bcba51d38aa765"
+    },
+    {
+      "id": "1404",
+      "name": "万敌",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1404.png",
+      "sha256": "b2640bdf6298ec514bd88b7846cb4e0dd780d8d4fdfacf8f95e13d87e14eefc7"
+    },
+    {
+      "id": "1405",
+      "name": "那刻夏",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1405.png",
+      "sha256": "34973e3f3104596c74bb10c120622ef1d576b789ae5008f648309f429bf44bce"
+    },
+    {
+      "id": "1406",
+      "name": "赛飞儿",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1406.png",
+      "sha256": "6cddcd54ca3b0ba4dc978be4e88e4cbee0aaf16a33dedb24c1fe673c34889851"
+    },
+    {
+      "id": "1407",
+      "name": "遐蝶",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1407.png",
+      "sha256": "6a42f6eec6a07392f3fcb0bee38cefd2bd471065898328c34f786f9d4d60af24"
+    },
+    {
+      "id": "1408",
+      "name": "白厄",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1408.png",
+      "sha256": "0e56f92560199051a37c9dfd0fd1f57e66a57a7889a1ae425841859f198164b9"
+    },
+    {
+      "id": "1409",
+      "name": "风堇",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1409.png",
+      "sha256": "e2395ed107f16d4de2c59910bdf6559160e35e21bd7edf9d21f6723795556f97"
+    },
+    {
+      "id": "1410",
+      "name": "海瑟音",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1410.png",
+      "sha256": "0a2600452832d3db7c1f0dae87d3f9855dd847265b3d5b9316f82b801688e332"
+    },
+    {
+      "id": "1412",
+      "name": "刻律德菈",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1412.png",
+      "sha256": "d8863fa3a4c183bb9b8e91324fac61517d83d8327155f78b8f98800202333122"
+    },
+    {
+      "id": "1413",
+      "name": "长夜月",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1413.png",
+      "sha256": "3b09276114d7875450d2c53664b67fecc830527d2a4ae7c8da5b82e6c96bb499"
+    },
+    {
+      "id": "1414",
+      "name": "丹恒•腾荒",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1414.png",
+      "sha256": "a8b5f0a69285519d114d36e1b776a9733ca697498123a837f3d12b9172e8be65"
+    },
+    {
+      "id": "1415",
+      "name": "昔涟",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1415.png",
+      "sha256": "fba494c245a639001a8c7cb82e1a641509b4227a2c13b7fef8e6c088ff35ab99"
+    },
+    {
+      "id": "1501",
+      "name": "火花",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1501.png",
+      "sha256": "2d9cf3cb1b8b394247e5a5e1a614c3a2fba24418c10f088e77f7217bede336e6"
+    },
+    {
+      "id": "1502",
+      "name": "爻光",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1502.png",
+      "sha256": "4839a12c55e156d62a93b5ccc16f0a6b9eea86b89866270bf9bebfa8806c57ef"
+    },
+    {
+      "id": "1503",
+      "name": "真珠",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1503.png",
+      "sha256": "0540e782c4dec8f7c94bd4c3dc32e6a031f755670497f2b6cae4e20504dbd5c2"
+    },
+    {
+      "id": "1504",
+      "name": "不死途",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1504.png",
+      "sha256": "b3fa454d1e1348c7c108d866ba4e6745c7361a2d24f49030fc35015a069f2f54"
+    },
+    {
+      "id": "1505",
+      "name": "绯英",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1505.png",
+      "sha256": "f0ab2935eb9ee2a716757c6bb49bc9109853a377899756e12191710f0631929a"
+    },
+    {
+      "id": "1506",
+      "name": "银狼LV.999",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1506.png",
+      "sha256": "a4426ab74bef1c652ac0ba6fc15e40a0ec8f3755d516f28c7b454b29036a2b46"
+    },
+    {
+      "id": "1507",
+      "name": "千冶•刃",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1507.png",
+      "sha256": "030c09183e5dd8df77140109f7a18e76176ae8571d102f22b47caa2bd95876f3"
+    },
+    {
+      "id": "1508",
+      "name": "远坂凛",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1508.png",
+      "sha256": "9f73459789ff265d7cdff3e00f455b5e078cef567412fab2d6d0a17b3f46fd22"
+    },
+    {
+      "id": "1509",
+      "name": "吉尔伽美什",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1509.png",
+      "sha256": "bb2ab8f334a3b9bc38e0a0262cc90f2157439761ff30af065bbf99693b4b032e"
+    },
+    {
+      "id": "1510",
+      "name": "姬子•启行",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1510.png",
+      "sha256": "00877db33eb6aaf7f67e366315812863446008cd772a8d194e1754c1c58d0162"
+    },
+    {
+      "id": "1511",
+      "name": "星神★阿哈",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1511.png",
+      "sha256": "add00a9a468a474bc28ee1c30ddda5a2bc122248eb4969192be01db15174fada"
+    },
+    {
+      "id": "1512",
+      "name": "知更鸟•晴歌",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1512.png",
+      "sha256": "aa0b9a25e60196b81c39331aba5d9f4277c579445eef6b2a1640ab98c7c51705"
+    },
+    {
+      "id": "1513",
+      "name": "砂金•戏浪",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/1513.png",
+      "sha256": "d1161cc5cc5683aa8defa4ca8bbc5768595f8fd45a8c5090808c845994984561"
+    },
+    {
+      "id": "8001",
+      "name": "穹 (毁灭)",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/8001.png",
+      "sha256": "e8ee5e05c9c12239e7260f3b2949c2d1e76d1985c1515bf16b889fc550d5f0de"
+    },
+    {
+      "id": "8002",
+      "name": "星 (毁灭)",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/8002.png",
+      "sha256": "fedc6c9d9b2e8ff7e273553a9be7f97f2637613afb609dda18155b89c2accbf7"
+    },
+    {
+      "id": "8003",
+      "name": "穹 (存护)",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/8003.png",
+      "sha256": "d52e840e15c3605f71c6c5acb22beace03edef00d1a3cf71229a0e23a4491422"
+    },
+    {
+      "id": "8004",
+      "name": "星 (存护)",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/8004.png",
+      "sha256": "5e72982b4aaa99fbf9fb57eae2ad4e1fdfe6dd0a122911e52cdcd98a793e4421"
+    },
+    {
+      "id": "8005",
+      "name": "穹 (同谐)",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/8005.png",
+      "sha256": "8ab0f9082b9840d46d21d0cee9cb090cb24fe61c5b964d6954a384ca110e8a2d"
+    },
+    {
+      "id": "8006",
+      "name": "星 (同谐)",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/8006.png",
+      "sha256": "bcfbbe29cc5db9cab62f7fe5ba9c173e43519f7b6c01c510add4179ebebb841b"
+    },
+    {
+      "id": "8007",
+      "name": "穹 (记忆)",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/8007.png",
+      "sha256": "38ba6a863c7dcce077ec6b02f84d994ae88c9aba526881460028a8ec99eb1831"
+    },
+    {
+      "id": "8008",
+      "name": "星 (记忆)",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/8008.png",
+      "sha256": "3eabb058d1e94c57db1f7e3912019048fa4827adfb4b5f18b35b32224f1d3d2b"
+    },
+    {
+      "id": "8009",
+      "name": "穹 (欢愉)",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/8009.png",
+      "sha256": "5e5432f4e42a39993153381252360518e0ec62ef6f93b4f493122b27b3d0e6d2"
+    },
+    {
+      "id": "8010",
+      "name": "星 (欢愉)",
+      "source": "https://raw.githubusercontent.com/Mar-7th/StarRailRes/03907e798b46f9eb109a1f882055cdf49ce3d374/icon/character/8010.png",
+      "sha256": "6deb96f8975b7b21bbdbb69699db012c4b07f8a2246987f65f22d4c99dbf554a"
+    }
+  ]
+}

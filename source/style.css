@@ -8,3 +8,19 @@ dialog{border:1px solid #ffffffc9;border-radius:22px;box-shadow:0 20px 80px #244
 .equipped-warning{display:block;max-width:100%;padding:7px 11px;margin:0 0 9px;border:1px solid #eed6ac;border-radius:9px;background:#fff4df;color:#9f702c;font-size:10px;text-align:left}.equipped-warning:disabled{opacity:1;cursor:default}
 
 .roster-summary{border:0;border-radius:10px;padding:9px 12px;margin:12px 0 0;background:#e8f1fb;color:#486e9c;font-size:11px;text-align:left;cursor:pointer;width:100%}.roster-summary:disabled{cursor:default}.roster-heading{display:flex;align-items:center;justify-content:space-between;gap:20px}.roster-heading strong{font-size:19px;color:#34435a}.roster-heading p{color:#8b99aa;font-size:12px}.roster-heading .primary{min-width:112px}.roster-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:20px 0}.roster-person{display:flex;align-items:center;gap:12px;background:#f5f8fc;border:1px solid #e9eef5;padding:15px 13px;border-radius:13px}.roster-person>span{color:#d6ae63;font-size:20px}.roster-person strong{display:block;font-size:12px;font-weight:550;color:#42536a}.roster-person small{display:block;margin-top:6px;color:#93a1b4;font-size:10px}.roster-empty{grid-column:1/-1;text-align:center;color:#8d9bae;padding:36px 16px;background:#f5f8fc;border-radius:12px}@media(max-width:680px){.roster-list{grid-template-columns:repeat(2,minmax(0,1fr))}.roster-heading{gap:8px}.roster-heading strong{font-size:16px}.roster-heading .primary{min-width:90px}.roster-summary{font-size:10px;margin-top:8px}.rule-chips{margin-bottom:12px}}
+
+#rosterForm .roster-heading{margin-bottom:12px}
+#rosterPicked{color:#667993;font-size:14px;white-space:nowrap}
+#rosterSearch{display:block;width:100%;padding:10px 12px;border:1px solid #dce5ef;border-radius:9px;background:#fff;color:#263b55;font:inherit}
+#rosterForm .roster-list{max-height:min(48vh,420px);overflow:auto;align-content:start;margin:12px 0;padding:2px 4px 2px 2px}
+.roster-option{min-height:45px;padding:8px 11px;gap:9px;cursor:pointer}
+.roster-option[hidden]{display:none}
+.roster-option:has(input:checked){border-color:#8fb7fc;background:#eaf2ff}
+.roster-option input{flex:0 0 auto;width:16px;height:16px;accent-color:#3578e5}
+.roster-option>span{min-width:0;color:#31425c;font-size:14px}
+.roster-option>.roster-avatar{flex:0 0 38px;width:38px;height:38px;border-radius:9px;background-color:#e4ecf8;background-image:url("source/avatars/five-stars.webp");background-repeat:no-repeat}
+.roster-option strong{overflow-wrap:anywhere}
+.roster-footer{display:flex;gap:12px;align-items:center;justify-content:flex-end;margin-top:12px}
+.roster-footer .primary{height:40px;min-width:112px;padding:0 18px;border-radius:9px}
+.roster-footer .primary::before{display:none}
+#rosterSaveError{margin-right:auto;color:#9c3833}

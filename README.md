@@ -1,8 +1,8 @@
 # 绷铁遗器一键分解
 
-Windows 简体中文客户端的遗器整理工具。只按当前账号已有五星角色的 Fribbels 权重评分，低分自动解锁并标记弃置，分解由玩家确认。
+Windows 简体中文客户端的遗器整理工具。按你勾选的五星角色使用 Fribbels 权重评分，低分自动解锁并标记弃置，分解由玩家确认。
 
-**[下载 v1.6.3 测试版：EXE＋中文说明](https://github.com/piqiumanager/hsr-relic-manager/releases/download/v1.6.3/hsr-relic-manager-v1.6.3-windows.zip)** · [发布页](https://github.com/piqiumanager/hsr-relic-manager/releases/tag/v1.6.3)
+**[下载 v1.6.4 测试版：EXE＋中文说明](https://github.com/piqiumanager/hsr-relic-manager/releases/download/v1.6.4/hsr-relic-manager-v1.6.4-windows.zip)** · [发布页](https://github.com/piqiumanager/hsr-relic-manager/releases/tag/v1.6.4)
 
 ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 Python、Node 或另下素材。
 
@@ -11,17 +11,17 @@ ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 
 ## 使用
 
 1. 游戏使用 **1920×1080 客户区、简体中文、PC 键鼠模式**，停在主界面或手机菜单。
-2. 打开 EXE，在“账号角色”中点击“读取角色”。工具先判断卡片星级，仅点开五星角色。
-3. 点“读取背包”可直接读取当前游戏。已有 Reliquary Archiver 的背包 JSON 时，点左下角“导入背包”选择文件。背包可以先读，评分需要已确认的五星名单。
+2. 在“账号角色”里按头像或名称勾选你拥有的五星，点击“保存选择”。可以搜索角色名。
+3. 点击“读取背包”。已有 Reliquary Archiver 的背包 JSON 时，也可以从左下角导入并查看评分。
 4. 先“开始筛选并标记”，再“开始强化并弃置”。最后在游戏中自行确认分解。
 
 ![账号角色，模拟名单](docs/roster.png)
 
 ## 账号五星
 
-“账号角色”显示已读取名单，并提供重新读取按钮。新抽角色或切换账号后重新读取。后续清理、逐档强化、导入文件评分和历史评分统一使用该名单，不能选择全部角色代替。
+头像随 EXE 提供，可离线显示。手动勾选的名单保存在本机。抽到新角色或换账号时，可以直接修改勾选。评分、弃置和强化均使用这份名单。
 
-每次开始会核对当前账号 UID；名单未完成、账号不一致或已有五星缺少评分权重时停止。失败或中断的刷新不能恢复旧名单。角色读取只进入手机菜单和角色详情，不操作遗器。
+当前客户端的背包读取完成后，可以开始游戏内筛选或强化。
 
 ## 筛选与强化
 
@@ -49,13 +49,9 @@ ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 
 
 ![评分排序，示例数据](docs/sorting.png)
 
-## 角色读取
-
-从角色详情页左下角四格按钮打开角色清单，仅点击有五星证据的卡片。画面核对相邻页并跳过已读过的卡片，确认名单完整后用于评分。
-
 ## 验证与开发
 
-本版覆盖简体中文截图识别、仅识别五星、独立读取背包、3000 件背包、解锁弃置和逐档强化的离线验证。完整角色翻页与实际游戏操作待实机复测。 [验证记录](docs/VALIDATION.md)
+本版覆盖简体中文截图识别、手动勾选五星、读取后开始筛选、3000 件背包、解锁弃置和逐档强化的离线验证。实际游戏操作待实机复测。 [验证记录](docs/VALIDATION.md)
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-ocr.ps1

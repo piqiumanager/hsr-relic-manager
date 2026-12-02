@@ -19,7 +19,7 @@ const screenshots=process.env.HSR_TEST_SCREENSHOT_DIR||path.join(root,'docs');fs
    if(p==='/api/marker/status')return reply(!active?{state:'idle'}:mode==='fatal-state'?{kind:'live',state:'failed',message:'数字识别组件故障'}:mode==='failed-request'?{kind:'live',state:'failed',message:'Synthetic failed process',request:queue[0]}:stopped?{kind:'live',state:'stopped',message:'已停止'}:index<queue.length?{kind:'live',state:'awaitingScore',request:queue[index],scanned:index+1,inventoryCount:queue.length}:finished?{kind:'live',state:mode==='normal'?'partial':'complete',message:'测试结束',preview:mode==='preview'}:{kind:'live',state:'running'});
    if(p==='/api/live/decision'){if(body().action==='stop')mode='fatal-state';answers.push(body());index++;if(index===queue.length)finished=true;return reply({state:'accepted'});}
    if(p==='/api/marker/stop'){stops++;if(stopFailures-->0)return route.fulfill({status:500,json:{error:'simulated stop API failure'}});stopped=true;return reply({state:'stopped',message:'已停止'});}
-   if(p==='/api/live/snapshot')return reply(!answers.length?{state:'empty'}:{state:'partial',data:{source:'synthetic integration',relics:answers.filter(a=>a.raw).map(a=>a.raw),metadata:{screenRead:true,partial:true,inventoryCount:queue.length,unrecognized:answers.filter(a=>a.raw&&!a.verified).length}}});
+   if(p==='/api/live/snapshot')return reply(!answers.length?{state:'empty',ready:true}:{state:'partial',ready:true,data:{source:'synthetic integration',relics:answers.filter(a=>a.raw).map(a=>a.raw),metadata:{screenRead:true,partial:true,inventoryCount:queue.length,unrecognized:answers.filter(a=>a.raw&&!a.verified).length}}});
    if(route.request().method()==='POST')throw Error('Unmocked action blocked: '+p);
    return route.continue();
   });
