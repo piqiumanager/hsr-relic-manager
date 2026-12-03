@@ -18,10 +18,10 @@ public static class RelicNative {
   else if(key=="Escape"&&(Screen=="detail"||Screen=="phone"))Screen="main";
   else if(key=="B"&&Screen=="main")Screen="bag";
  }
- public static int Clicks,Unlocks;public static bool Marked,Locked,AcceptClick=true,AcceptUnlock=true;
- public static Bitmap Capture(object window){var b=new Bitmap(40,40);using(var g=Graphics.FromImage(b))g.Clear(Marked?Color.Red:Color.Gray);return b;}
+ public static int Clicks,Unlocks,DelayFrames;public static bool Marked,Locked,PendingMark,AcceptClick=true,AcceptUnlock=true;
+ public static Bitmap Capture(object window){if(PendingMark&&DelayFrames--<=0){Marked=true;PendingMark=false;}var b=new Bitmap(40,40);using(var g=Graphics.FromImage(b))g.Clear(Marked?Color.Red:Color.Gray);return b;}
  public static Bitmap Crop(Bitmap b,int x,int y,int width,int height){return (Bitmap)b.Clone();}
- public static void ClickDiscard(object w,int x,int y){Clicks++;if(AcceptClick)Marked=true;}
+ public static void ClickDiscard(object w,int x,int y){Clicks++;if(AcceptClick)PendingMark=true;}
  public static void ClickVerifiedControl(object w,int x,int y){Unlocks++;if(AcceptUnlock)Locked=false;}
  public static void HoverControl(object w,int x,int y){}
  public static int RedPixels(Bitmap b){return b.GetPixel(0,0).R>200?100:0;}
@@ -37,21 +37,28 @@ $JobDirectory=Join-Path $root ('work/live-executor-'+[Guid]::NewGuid().ToString(
 $template=@{set_id='117';slot='Head';mainstat='HP';pieceName='synthetic';level=12;mainstat_value=587;substats=@(@{key='ATK';value=55},@{key='SPD';value=6},@{key='CRIT DMG';value=5.1},@{key='DEF';value=16});preview_substats=@();numericFingerprint='numbers';lock=$false;discard=$false;location=''}
 $script:checks=0
 function Assert($condition,$label){if(-not$condition){throw $label};$script:checks++}
-function Reset-Case([string]$Name){$script:case=$Name;$script:selectedTemplate=$template;$script:reads=0;$script:state=@{scanned=1;marked=0;unlocked=0};[RelicNative]::Clicks=0;[RelicNative]::Unlocks=0;[RelicNative]::Locked=$false;[RelicNative]::Marked=$false;[RelicNative]::AcceptClick=$true;[RelicNative]::AcceptUnlock=$true;$script:plan.allowUnlockLowPotential=$true}
+function Reset-Case([string]$Name){$script:case=$Name;$script:selectedTemplate=$template;$script:reads=0;$script:state=@{scanned=1;marked=0;unlocked=0;pending=0};[RelicNative]::Clicks=0;[RelicNative]::Unlocks=0;[RelicNative]::Locked=$false;[RelicNative]::Marked=$false;[RelicNative]::PendingMark=$false;[RelicNative]::DelayFrames=0;[RelicNative]::AcceptClick=$true;[RelicNative]::AcceptUnlock=$true;$script:plan.allowUnlockLowPotential=$true;$script:plan.allowEquippedDiscard=$false}
 function Check-Stop {if($script:case-eq'cancel'-or($script:case-eq'cancel-during-score'-and$script:reads-gt 0)-or($script:case-eq'cancel-after-unlock'-and[RelicNative]::Unlocks-gt 0)){throw(New-Object OperationCanceledException)}}
 function Check-Inventory {return $script:case-ne'left-inventory'}
 function Read-Selected($b,$index){
  $script:reads++;$r=ConvertFrom-Json (ConvertTo-Json $selectedTemplate -Depth 10);$r.discard=[RelicNative]::Marked;$r.lock=[RelicNative]::Locked;$r.numericFingerprint='different pixels'
+ if($r.discard){$r.lock=$null}
  switch($script:case){'locked'{$r.lock=$true};'equipped'{$r.location='equipped'};'changed-before'{$r.substats[0].value=76};'changed-after'{if($script:reads-eq 2){$r.mainstat_value=112}};'changed-after-unlock'{if($script:reads-eq 2){$r.mainstat_value=112}}};return $r
 }
 function Ask-LiveScore($raw,$intent){return @{action=$(if($raw.discard){'skip'}else{'markDiscard'});verified=$true;averagePotential=79.9;currentScore=79.9;unlockFirst=$raw.lock;observation=$raw;raw=$raw}}
-Reset-Case 'success';Mark-LiveRelic $template $template;Assert ($state.marked-eq 1-and[RelicNative]::Clicks-eq 1) 'Exactly one confirmed mark'
+Reset-Case 'success';[RelicNative]::DelayFrames=2;Mark-LiveRelic $template $template;Assert ($state.marked-eq 1-and[RelicNative]::Clicks-eq 1) 'One delayed red mark is confirmed even though the lock becomes unreadable'
 Reset-Case 'full-level';$maxed=$template.Clone();$maxed.level=15;$maxed.mainstat_value=705;$script:selectedTemplate=$maxed;Mark-LiveRelic $maxed $maxed;Assert ($state.marked-eq 1-and[RelicNative]::Clicks-eq 1) 'Real marking function marks an unequipped low +15 exactly once'
 $lockedTarget=$template.Clone();$lockedTarget.lock=$true
 Reset-Case 'unlock-success';[RelicNative]::Locked=$true;$record=$lockedTarget.Clone();Mark-LiveRelic $lockedTarget $lockedTarget $record;Assert ([RelicNative]::Unlocks-eq 1-and[RelicNative]::Clicks-eq 1-and$state.unlocked-eq 1-and$state.marked-eq 1-and$record.lock-eq$false) 'Confirmed unlock followed by exactly one discard; snapshot lock is updated'
-foreach($name in @('unlock-no-change','changed-after-unlock','unauthorized-unlock','cancel-after-unlock')){Reset-Case $name;[RelicNative]::Locked=$true;if($name-eq'unlock-no-change'){[RelicNative]::AcceptUnlock=$false};if($name-eq'unauthorized-unlock'){$plan.allowUnlockLowPotential=$false};$bad=$false;try{Mark-LiveRelic $lockedTarget $lockedTarget}catch{$bad=$true};Assert ($bad-and[RelicNative]::Clicks-eq 0-and$state.marked-eq 0-and[RelicNative]::Unlocks-eq$(if($name-eq'unauthorized-unlock'){0}else{1})) ('Unlock failure never discards or retries: '+$name)}
+Reset-Case 'unlock-no-change';[RelicNative]::Locked=$true;[RelicNative]::AcceptUnlock=$false;Mark-LiveRelic $lockedTarget $lockedTarget
+Assert ($state.pending-eq 1-and[RelicNative]::Clicks-eq 0-and[RelicNative]::Unlocks-eq 1) 'A refused unlock is recorded and never followed by a discard click'
+foreach($name in @('changed-after-unlock','unauthorized-unlock','cancel-after-unlock')){Reset-Case $name;[RelicNative]::Locked=$true;if($name-eq'unauthorized-unlock'){$plan.allowUnlockLowPotential=$false};$bad=$false;try{Mark-LiveRelic $lockedTarget $lockedTarget}catch{$bad=$true};Assert ($bad-and[RelicNative]::Clicks-eq 0-and$state.marked-eq 0-and[RelicNative]::Unlocks-eq$(if($name-eq'unauthorized-unlock'){0}else{1})) ('Unlock failure never discards or retries: '+$name)}
 foreach($name in @('locked','equipped','changed-before','cancel','cancel-during-score','left-inventory')){Reset-Case $name;$bad=$false;try{Mark-LiveRelic $template $template}catch{$bad=$true};Assert ($bad-and[RelicNative]::Clicks-eq 0-and$state.marked-eq 0) ('Protected preflight: '+$name)}
-Reset-Case 'no-visual-change';[RelicNative]::AcceptClick=$false;$bad=$false;try{Mark-LiveRelic $template $template}catch{$bad=$true};Assert ($bad-and[RelicNative]::Clicks-eq 1-and$state.marked-eq 0) 'Unconfirmed result never retried'
+Reset-Case 'no-visual-change';[RelicNative]::AcceptClick=$false;$record=$template.Clone();Mark-LiveRelic $template $template $record
+Assert ([RelicNative]::Clicks-eq 1-and$state.marked-eq 0-and$state.pending-eq 1-and$record.markReview-and-not$record.discard) 'Unconfirmed result stays pending with no second click'
+Reset-Case 'equipped-low';$equipped=$lockedTarget.Clone();$equipped.location='live-equipped';$script:selectedTemplate=$equipped
+$plan.allowEquippedDiscard=$true;[RelicNative]::Locked=$true;$record=$equipped.Clone();Mark-LiveRelic $equipped $equipped $record
+Assert ($state.marked-eq 1-and[RelicNative]::Unlocks-eq 1-and$record.discard-and$record.location-eq'live-equipped') 'Equipped low relic is unlocked and marked without changing equipment placement'
 Reset-Case 'changed-after';$bad=$false;try{Mark-LiveRelic $template $template}catch{$bad=$true};Assert ($bad-and[RelicNative]::Clicks-eq 1-and$state.marked-eq 0) 'Post-click changed identity rejected'
 # Exercise the real file-based scoring handoff, including stale-response rejection.
 Reset-Case 'score'

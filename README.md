@@ -2,7 +2,7 @@
 
 Windows 简体中文客户端的遗器整理工具。按你勾选的五星角色使用 Fribbels 权重评分，低分自动解锁并标记弃置，分解由玩家确认。
 
-**[下载 v1.6.7 测试版：EXE＋中文说明](https://github.com/piqiumanager/hsr-relic-manager/releases/download/v1.6.7/hsr-relic-manager-v1.6.7-windows.zip)** · [发布页](https://github.com/piqiumanager/hsr-relic-manager/releases/tag/v1.6.7)
+**[下载 v1.6.8 测试版：EXE＋中文说明](https://github.com/piqiumanager/hsr-relic-manager/releases/download/v1.6.8/hsr-relic-manager-v1.6.8-windows.zip)** · [发布页](https://github.com/piqiumanager/hsr-relic-manager/releases/tag/v1.6.8)
 
 ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 Python、Node 或另下素材。
 
@@ -27,7 +27,7 @@ ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 
 
 - 未满级看平均满级潜力，**低于 80 标记弃置**；已锁定的先解锁，再核验标记。
 - +15 看当前分，**低于 80 标记弃置，达到 80 保留**。
-- 已装备的低分件保留，界面单独提醒。状态不明或识别不完整的跳过。
+- 已装备的低分件也纳入弃置标记。游戏未确认标记时，该件留待复核，程序继续检查下一件。高分已装备遗器保持原有等级。
 - 每次强化到下一个 +3 节点后重新评分，掉分就停止消耗并标记，高分继续到 +15。非整档等级先补到下一节点。
 - 只允许经验材料和未锁定、未装备的四星及以下遗器，禁止使用五星。
 

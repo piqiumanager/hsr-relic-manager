@@ -10,7 +10,7 @@ globalThis.RelicEngine = (() => {
     custom:{label:'自定义',current:75,average:70,best:85},
   };
   const DEFAULTS={preset:'extreme',current:75,average:70,best:85,scope:'all',selected:[],protectLocked:true,protectEquipped:true,considerReroll:false,keepSpeed:0,keepRare:false,reserve:0,overrides:{}};
-  function cleanupSettings(saved={}){return settingsValid({...saved,preset:'allLevels80',current:80,average:80,best:0,cleanupOnlyUnfinished:false,allowUnlockLowPotential:true,protectLocked:false,protectEquipped:true,considerReroll:false,keepSpeed:0,keepRare:false,reserve:0});}
+  function cleanupSettings(saved={}, {includeEquipped=false}={}){return settingsValid({...saved,preset:'allLevels80',current:80,average:80,best:0,cleanupOnlyUnfinished:false,allowUnlockLowPotential:true,protectLocked:false,protectEquipped:!includeEquipped,considerReroll:false,keepSpeed:0,keepRare:false,reserve:0});}
   const aliases={'HP_':'HP%','ATK_':'ATK%','DEF_':'DEF%','CRIT Rate_':'CRIT Rate','CRIT DMG_':'CRIT DMG','Effect Hit Rate_':'Effect Hit Rate','Effect RES_':'Effect RES','Break Effect_':'Break Effect','Physical DMG Boost_':'Physical DMG Boost','Fire DMG Boost_':'Fire DMG Boost','Ice DMG Boost_':'Ice DMG Boost','Lightning DMG Boost_':'Lightning DMG Boost','Wind DMG Boost_':'Wind DMG Boost','Quantum DMG Boost_':'Quantum DMG Boost','Imaginary DMG Boost_':'Imaginary DMG Boost','Energy Regeneration Rate_':'Energy Regeneration Rate','Outgoing Healing Boost_':'Outgoing Healing Boost'};
   for(const [k,v]of Object.entries(STAT_ZH))aliases[v]=k;
   const stat=s=>aliases[String(s)]||String(s??'');
@@ -133,6 +133,7 @@ globalThis.RelicEngine = (() => {
       if(status==='discard'&&cfg.protectEquipped&&r.owner){status='review';reasons.push('低分但已装备，待你复核');}
       if(status==='discard'&&cfg.protectLocked&&r.locked){status='review';reasons.push('低分但已锁定，待你复核');}
       const protection=universalProtection(r);if(protection){reasons.push(protection.reason);if(status==='discard')status='keep';}
+      if(r.raw.markReview&&r.discarded!==true){status='review';reasons.push(r.raw.markReview);}
       rows.push({...r,status,reasons,best,scores,universalProtection:protection,qualifies:qualifies.map(s=>s.id),manual:null});
       if(i%45===0){onProgress(i/imported.relics.length);await new Promise(resolve=>setTimeout(resolve,0));}
     }

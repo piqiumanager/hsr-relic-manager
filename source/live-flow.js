@@ -14,17 +14,21 @@ globalThis.LiveFlow=(()=>{
   const {observation:r,variants}=await inspect(request,options);
   if(request.inventoryOnly===true)return {requestId:request.requestId,action:'keep',verified:true,observation:r,raw:variants[1],reason:'已读取遗器属性'};
   const imported=E.parse({source:'当前游戏画面',relics:[variants[1]],characters:request.characters||[]});
-  const cfg=E.cleanupSettings({...settings,...(request.requireOwned?{scope:'owned'}:{})});if(cfg.scope==='owned'&&!imported.owned.length)throw Error('请先在账号角色中完整读取当前账号，不能使用全部角色代替。');
+  const includeEquipped=request.allowEquippedDiscard===true&&r.location==='live-equipped';
+  const cfg=E.cleanupSettings({...settings,...(request.requireOwned?{scope:'owned'}:{})},{includeEquipped});if(cfg.scope==='owned'&&!imported.owned.length)throw Error('请先在账号角色中完整读取当前账号，不能使用全部角色代替。');
   const upper=await E.analyze(imported,cfg),lower=await E.analyze(E.parse({...imported.root,relics:[variants[0]]}),cfg),row=upper.rows[0];
   if(!row?.scores.length||row.scoringIssues.length)throw Error('当前属性未通过评分校验');
   const metric=r.level===15?'current':'average',value=row.best[metric];
   const answer={requestId:request.requestId,targetCharacterId:row.best.id,action:row.status==='discard'?'markDiscard':row.status==='review'?'skip':'keep',verified:true,averagePotential:row.best.average,currentScore:row.best.current,averageLower:lower.rows[0]?.best?.average,currentLower:lower.rows[0]?.best?.current,observation:r,raw:variants[1],row:{...row,scoreBounds:{lower:lower.rows[0]?.best,upper:row.best}},reason:row.reasons.join('；'),equippedLow:!!r.location&&r.location!=='live-protected-footer'&&value<80};
   answer.unlockFirst=r.lock===true&&answer.action==='markDiscard';
   if(answer.unlockFirst)answer.reason=(r.level===15?'当前分':'平均满级潜力')+'低于 80，解锁后标记弃置';
-  if(typeof r.lock!=='boolean')answer.reason='锁定状态不明，跳过';else if(r.location!=='')answer.reason=answer.equippedLow?'已装备的低分遗器，已保护，请单独复核':'已装备或装备状态不明，跳过';else if(r.discard!==false)answer.reason='已弃置或状态不明，跳过';
-  if(typeof r.lock!=='boolean'||r.location!==''||r.discard!==false){answer.action='skip';answer.unlockFirst=false;}
+  if(r.discard===true)answer.reason='已标记弃置';
+  else if(typeof r.lock!=='boolean')answer.reason='锁定状态不明，跳过';
+  else if(r.location!==''&&!includeEquipped)answer.reason='装备状态不符合标记条件，跳过';
+  else if(r.discard!==false)answer.reason='弃置状态不明，跳过';
+  if(typeof r.lock!=='boolean'||(r.location!==''&&!includeEquipped)||r.discard!==false){answer.action='skip';answer.unlockFirst=false;}
   answer.universalProtected=!!row.universalProtection;if(answer.universalProtected&&value<80){answer.reason=row.universalProtection.reason;}
-  if(request.upgrade===true&&answer.action==='keep'&&r.level<15&&!(answer.universalProtected&&value<80)){
+  if(request.upgrade===true&&r.location===''&&answer.action==='keep'&&r.level<15&&!(answer.universalProtected&&value<80)){
    if(lower.rows[0]?.best?.average>=80){answer.action='enhance';answer.unlockFirst=r.lock===true;answer.targetLevel=Math.min(15,(Math.floor(r.level/3)+1)*3);answer.reason=(answer.unlockFirst?'平均满级潜力达到 80，解锁后强化至 +':'平均满级潜力达到 80，强化至 +')+answer.targetLevel;}
    else{answer.action='skip';answer.reason='隐藏小数导致评分跨过 80，保留并跳过';}
   }

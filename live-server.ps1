@@ -20,6 +20,7 @@
     $characters=if(-not$inventoryOnly){$roster.characters}
     $profile=@{settings=$Body.settings;characters=@($characters|Where-Object{$_});requireOwned=(-not$inventoryOnly);inventoryOnly=$inventoryOnly;maxMarks=$ValidationMarks;unfinishedOnly=$false;averageThreshold=80;currentThreshold=80;allowUnlockLowPotential=(-not$inventoryOnly);upgrade=($Body.upgrade-eq$true-and-not$Body.previewOnly)}
     if(-not$inventoryOnly){
+        $profile.allowEquippedDiscard=$true
         $profile.accountUid=$uid
         $profile.gameSession=$session
         $profile.rosterDigest=$roster.digest
@@ -30,12 +31,12 @@
     $p=Start-GameWorker $args
     if($inventoryOnly){$script:liveBag=$null}
     else{$script:liveBag=@{session=$session;uid=$uid}}
-    $script:markerJob=@{id=$id;directory=$dir;process=$p;started=Get-Date;kind='live';inventoryOnly=$inventoryOnly;allowUnlockLowPotential=(-not$inventoryOnly);upgrade=($Body.upgrade-eq$true-and-not$Body.previewOnly)}
+    $script:markerJob=@{id=$id;directory=$dir;process=$p;started=Get-Date;kind='live';inventoryOnly=$inventoryOnly;allowUnlockLowPotential=$profile.allowUnlockLowPotential;allowEquippedDiscard=$profile.allowEquippedDiscard;upgrade=$profile.upgrade}
     return @{kind='live';state='starting';jobId=$id;inventoryOnly=$inventoryOnly}
 }
 function Accept-LiveDecision($Decision){
     if(-not$script:markerJob-or$script:markerJob.kind-ne'live'){throw '没有进行中的现场扫描。'}
-    $file=Join-Path $script:markerJob.directory 'request.json';$request=ConvertFrom-Json ([IO.File]::ReadAllText($file,$utf8));Assert-LiveDecision $request $Decision ($script:markerJob.allowUnlockLowPotential-eq$true) ($script:markerJob.upgrade-eq$true)|Out-Null
+    $file=Join-Path $script:markerJob.directory 'request.json';$request=ConvertFrom-Json ([IO.File]::ReadAllText($file,$utf8));Assert-LiveDecision $request $Decision ($script:markerJob.allowUnlockLowPotential-eq$true) ($script:markerJob.upgrade-eq$true) ($script:markerJob.allowEquippedDiscard-eq$true)|Out-Null
     if($request.requestId-notmatch'^[a-f0-9]{32}$'){throw '评分请求无效。'}
     $answer=Join-Path $script:markerJob.directory ('decision-'+$request.requestId+'.json')
     if(-not(Test-Path -LiteralPath $answer)){[IO.File]::WriteAllText($answer+'.tmp',(Json $Decision),$utf8);Move-Item -LiteralPath ($answer+'.tmp') -Destination $answer -Force}

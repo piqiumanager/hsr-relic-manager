@@ -52,7 +52,10 @@ function Test-LiveUniversalSpeedProtection($O){
     $rolls=5-[Math]::Floor($O.level/3)-$(if(@($O.substats).Count-eq 3){1}else{0})
     return ($O.level-lt 15-and$visible+.999+[Math]::Max(0,$rolls)*2.6-ge 10)
 }
-function Assert-LiveDecision($Request,$Decision,[bool]$AllowUnlockLowPotential=$false,[bool]$AllowEnhance=$false){
+function Test-LiveMarkLocation($Location,[bool]$AllowEquipped=$false){
+    return ($Location-is[string]-and($Location-ceq''-or($AllowEquipped-and$Location-ceq'live-equipped')))
+}
+function Assert-LiveDecision($Request,$Decision,[bool]$AllowUnlockLowPotential=$false,[bool]$AllowEnhance=$false,[bool]$AllowEquippedDiscard=$false){
     if($Request.requestId-ne$Decision.requestId){throw '当前遗器的评分回应已过期。'}
     if($Decision.action-notin @('keep','skip','markDiscard','stop','enhance')){throw '未知现场评分决策。'}
     if($Request.inventoryOnly-eq$true-and$Decision.action-in @('markDiscard','enhance')){throw '只读背包任务不接受标记或强化。'}
@@ -65,7 +68,7 @@ function Assert-LiveDecision($Request,$Decision,[bool]$AllowUnlockLowPotential=$
         if(Test-LiveUniversalSpeedProtection $Decision.observation){throw '风套高速保护：禁止解锁并标记弃置。'}
         $r=$Request.observation
         $lockAllowed=$r.lock-eq$false-or($r.lock-eq$true-and$Decision.unlockFirst-eq$true-and$AllowUnlockLowPotential)
-        if($r.rarity-ne 5-or-not$lockAllowed-or$r.discard-ne$false-or$r.location-cne''-or$Decision.verified-ne$true){throw '当前遗器受保护或评分未核实。'}
+        if($r.rarity-ne 5-or-not$lockAllowed-or$r.discard-ne$false-or-not(Test-LiveMarkLocation $r.location $AllowEquippedDiscard)-or$Decision.verified-ne$true){throw '当前遗器受保护或评分未核实。'}
         $o=$Decision.observation;$potential=if($o.level-eq 15){$Decision.currentScore}else{$Decision.averagePotential}
         if($null-eq$o.level-or$o.level-lt 0-or$o.level-gt 15-or$o.level-ne[Math]::Floor([double]$o.level)-or-not(Test-LiveNumber $potential)-or[double]::IsNaN([double]$potential)-or[double]::IsInfinity([double]$potential)-or[double]$potential-lt 0-or[double]$potential-ge 80){throw '仅允许标记未满级平均潜力或满级当前分低于 80 的遗器。'}
     }

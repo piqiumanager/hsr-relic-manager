@@ -117,6 +117,7 @@ function Save-LiveEvidence($Bitmap,[string]$Stage){
 function Ask-LiveScore($Observation,[string]$Intent='score'){
     Check-Stop
     $request=@{requestId=[Guid]::NewGuid().ToString('N');relicId=$Observation._uid;observation=$Observation;characters=@($plan.characters);requireOwned=($plan.requireOwned-eq$true);inventoryOnly=($plan.inventoryOnly-eq$true);intent=$Intent;pass=$state.passes;upgrade=($plan.upgrade-eq$true-and-not$PreviewOnly)}
+    $request.allowEquippedDiscard=($plan.allowEquippedDiscard-eq$true-and-not$PreviewOnly)
     $script:state.request=$request;[IO.File]::WriteAllText((Join-Path $JobDirectory 'request.json'),(ConvertTo-Json $request -Depth 20 -Compress),$utf8)
     if($plan.inventoryOnly-eq$true){
         Save-State 'awaitingScore' ('正在读取背包 '+$state.scanned+'/'+$state.inventoryCount+'。')
@@ -125,11 +126,12 @@ function Ask-LiveScore($Observation,[string]$Intent='score'){
     }
     $file=Join-Path $JobDirectory ('decision-'+$request.requestId+'.json');$deadline=(Get-Date).AddSeconds(45)
     while(-not(Test-Path -LiteralPath $file)){Check-Stop;if((Get-Date)-gt$deadline){throw '评分界面未响应，已停止。'};Start-Sleep -Milliseconds 60}
-    Check-Stop;$answer=ConvertFrom-Json ([IO.File]::ReadAllText($file,$utf8));Assert-LiveDecision $request $answer ($plan.allowUnlockLowPotential-eq$true) ($plan.upgrade-eq$true-and-not$PreviewOnly)|Out-Null;$script:state.Remove('request')
+    Check-Stop;$answer=ConvertFrom-Json ([IO.File]::ReadAllText($file,$utf8));Assert-LiveDecision $request $answer ($plan.allowUnlockLowPotential-eq$true) ($plan.upgrade-eq$true-and-not$PreviewOnly) $request.allowEquippedDiscard|Out-Null;$script:state.Remove('request')
     if($answer.action-eq'stop'){throw $answer.reason};return $answer
 }
 function Unlock-LiveRelic($Expected,$Decision,[string]$Purpose,$Record=$null){
-    if($PreviewOnly-or$Expected.lock-ne$true-or$Decision.unlockFirst-ne$true-or$Decision.verified-ne$true-or$Expected.discard-ne$false-or$Expected.location-cne''){throw '解锁条件未核实。'}
+    $allowEquipped=($Purpose-eq'markDiscard'-and$plan.allowEquippedDiscard-eq$true)
+    if($PreviewOnly-or$Expected.lock-ne$true-or$Decision.unlockFirst-ne$true-or$Decision.verified-ne$true-or$Expected.discard-ne$false-or-not(Test-LiveMarkLocation $Expected.location $allowEquipped)){throw '解锁条件未核实。'}
     if($Purpose-eq'markDiscard'){if($plan.allowUnlockLowPotential-ne$true-or$Decision.action-ne'markDiscard'){throw '未授权低分解锁。'}}
     elseif($Purpose-eq'enhance'){if($plan.upgrade-ne$true-or$PreviewOnly-or$Decision.action-ne'enhance'-or-not(Test-LiveNumber $Decision.averageLower)-or$Decision.averageLower-lt 80){throw '未授权高潜力解锁强化。'}}
     else{throw '未知解锁用途。'}
@@ -138,35 +140,64 @@ function Unlock-LiveRelic($Expected,$Decision,[string]$Purpose,$Record=$null){
     Check-Stop;if(-not(Check-Inventory)){throw '解锁后已离开背包。'}
     $frame=[RelicNative]::Capture($window)
     try{Save-LiveEvidence $frame 'unlocked';$same=Read-Selected $frame $state.scanned ([int]$Expected.numericMode)
-      if($same.lock-ne$false-or$same.discard-ne$false-or$same.location-cne''){throw '未确认解锁状态，已停止，不重复点击。'}
+      if($same.discard-ne$false-or$same.location-cne$Expected.location){throw '解锁后遗器状态改变，已停止。'}
       $verified=Ask-LiveScore $same $(if($Purpose-eq'enhance'){'verify-upgrade-unlocked'}else{'verify-unlocked'})
+      if($Purpose-eq'markDiscard'-and$verified.verified-eq$true-and(Test-LiveIdentity $verified.observation $Expected)-and$same.lock-ne$false){return $null}
+      if($same.lock-ne$false){throw '未确认解锁状态，已停止。'}
       if($verified.action-ne$Purpose-or$verified.verified-ne$true-or-not(Test-LiveIdentity $verified.observation $Expected)-or($Purpose-eq'enhance'-and$verified.targetLevel-ne$Decision.targetLevel)){throw '解锁后属性或评分核验不通过，已停止。'}
       $script:state.unlocked++;if($Record){$Record.lock=$false}
       [IO.File]::AppendAllText((Join-Path $JobDirectory 'actions.jsonl'),(ConvertTo-Json @{action=$(if($Purpose-eq'enhance'){'high-potential-unlock-for-upgrade-confirmed'}else{'low-potential-unlock-confirmed'});index=$state.scanned;piece=$Expected.pieceName;level=$Expected.level} -Compress)+"`n",$utf8)
       return $verified
     }finally{$frame.Dispose()}
 }
+function Set-LiveMarkReview($Record,[string]$Reason){
+    $script:state.pending++
+    $script:state.skipped++
+    $script:state.lastDecision=$Reason
+    if($Record-is[Collections.IDictionary]){$Record['markReview']=$Reason}
+    elseif($Record){$Record|Add-Member -NotePropertyName markReview -NotePropertyValue $Reason -Force}
+    [IO.File]::AppendAllText((Join-Path $JobDirectory 'actions.jsonl'),(ConvertTo-Json @{action='discard-mark-review';index=$state.scanned;reason=$Reason} -Compress)+"`n",$utf8)
+}
 function Mark-LiveRelic($Observation,$Expected,$Record=$null){
     if($null-eq$Expected.level-or$Expected.level-lt 0-or$Expected.level-gt 15){throw '遗器等级不明，不参与标记。'}
+    if(-not(Test-LiveMarkLocation $Expected.location ($plan.allowEquippedDiscard-eq$true))){throw '未授权标记此装备状态。'}
     $script:state.attempted++;Check-Stop;if(-not(Check-Inventory)){throw '已离开遗器背包。'}
     $before=[RelicNative]::Capture($window)
     try{Save-LiveEvidence $before 'before';$same=Read-Selected $before $state.scanned ([int]$Expected.numericMode)
-      if($null-eq$same.lock-or$same.lock-ne$Expected.lock-or$same.discard-ne$false-or$same.location-cne''){throw '标记前保护状态改变。'}
+      if($null-eq$same.lock-or$same.lock-ne$Expected.lock-or$same.discard-ne$false-or$same.location-cne$Expected.location){throw '标记前保护状态改变。'}
       $verified=Ask-LiveScore $same 'verify-before'
       if($verified.action-ne'markDiscard'-or$verified.verified-ne$true-or-not(Test-LiveIdentity $verified.observation $Expected)){throw '标记前遗器身份或属性改变。'}
       Check-Stop
       $reference=[RelicNative]::Crop($before,$layout.discardRect.x,$layout.discardRect.y,$layout.discardRect.width,$layout.discardRect.height)
     }finally{$before.Dispose()}
     try{
-      if($same.lock-eq$true){$verified=Unlock-LiveRelic $verified.observation $verified 'markDiscard' $Record}
+      if($same.lock-eq$true){
+        $verified=Unlock-LiveRelic $verified.observation $verified 'markDiscard' $Record
+        if(-not$verified){Set-LiveMarkReview $Record '当前遗器未确认解锁，已跳过';return}
+      }
       Check-Stop
       [RelicNative]::ClickDiscard($window,$layout.discardPoint[0],$layout.discardPoint[1]);[RelicNative]::HoverControl($window,1330,110)
-      $after=[RelicNative]::Capture($window)
-      try{Save-LiveEvidence $after 'marked';$same=Read-Selected $after $state.scanned ([int]$Expected.numericMode);$icon=[RelicNative]::Crop($after,$layout.discardRect.x,$layout.discardRect.y,$layout.discardRect.width,$layout.discardRect.height)
-        try{if($same.lock-ne$false-or$same.discard-ne$true-or$same.location-cne''-or-not(Test-MarkedVisual $icon $reference)){throw '未确认弃置状态，已停止，不重复点击。'}}finally{$icon.Dispose()}
+      $after=$null
+      try{
+        for($attempt=0;$attempt-lt 4;$attempt++){
+          Check-Stop
+          if($after){$after.Dispose();$after=$null}
+          $after=[RelicNative]::Capture($window)
+          $icon=[RelicNative]::Crop($after,$layout.discardRect.x,$layout.discardRect.y,$layout.discardRect.width,$layout.discardRect.height)
+          try{$redMark=Test-MarkedVisual $icon $reference}finally{$icon.Dispose()}
+          if($redMark){break}
+          if($attempt-lt 3){Start-Sleep -Milliseconds 160}
+        }
+        if(-not$redMark-and-not(Check-Inventory)){throw '标记后已离开遗器背包，已停止。'}
+        Save-LiveEvidence $after 'marked'
+        $same=Read-Selected $after $state.scanned ([int]$Expected.numericMode)
+        # A confirmed discard greys out the lock, so its state can become unreadable.
+        if($same.lock-eq$true-or$same.location-cne$Expected.location){throw '弃置后遗器状态改变，已停止。'}
         $verified=Ask-LiveScore $same 'verify-after'
         if($verified.verified-ne$true-or-not(Test-LiveIdentity $verified.observation $Expected)){throw '弃置后属性核验不通过，已停止，不重复点击。'}
-      }finally{$after.Dispose()}
+        if(-not$redMark-or$same.discard-ne$true){Set-LiveMarkReview $Record '游戏未确认弃置标记，已跳过';return}
+      }finally{if($after){$after.Dispose()}}
+      if($Record){$Record.discard=$true}
       $script:state.marked++;[IO.File]::AppendAllText((Join-Path $JobDirectory 'actions.jsonl'),(ConvertTo-Json @{action='discard-mark-confirmed';index=$state.scanned;piece=$Observation.pieceName;level=$Expected.level;metric=$(if($Expected.level-eq 15){'current'}else{'average'});score=$(if($Expected.level-eq 15){$verified.currentScore}else{$verified.averagePotential})} -Compress)+"`n",$utf8)
     }finally{$reference.Dispose()}
 }
@@ -214,7 +245,7 @@ function Upgrade-LiveRelic($Initial,[int]$RecordIndex){
     $answer=$Initial
     for($step=0;$step-lt 6;$step++){
       Check-Stop
-      if($answer.action-eq'markDiscard'){$script:state.matched++;$script:state.lastDecision=$answer.reason;Mark-LiveRelic $answer.observation $answer.observation $answer.raw;$answer.raw.discard=$true;$script:records[$RecordIndex]=$answer.raw;Save-Snapshot;return}
+      if($answer.action-eq'markDiscard'){$script:state.matched++;$script:state.lastDecision=$answer.reason;Mark-LiveRelic $answer.observation $answer.observation $answer.raw;$script:records[$RecordIndex]=$answer.raw;Save-Snapshot;return}
       if($answer.action-eq'keep'-and($answer.observation.level-eq 15-or(Test-LiveUniversalSpeedProtection $answer.observation))){$script:state.kept++;return}
       if($answer.action-ne'enhance'-or$answer.verified-ne$true){throw ('强化后未得到可执行评分：'+$answer.reason)}
       $expected=$answer.observation;$target=[int]$answer.targetLevel
@@ -241,8 +272,8 @@ function Process-LiveRecord($Raw){
       $answer=Ask-LiveScore $Raw;$script:records.Add($answer.raw)
       if($answer.verified-ne$true){$script:state.unrecognized++}
       $script:state.lastDecision=$answer.reason
-      if($answer.equippedLow-eq$true){$script:state.equippedLow++;[IO.File]::AppendAllText((Join-Path $JobDirectory 'actions.jsonl'),(ConvertTo-Json @{action='equipped-low-protected';index=$state.scanned;level=$answer.observation.level;current=$answer.currentScore;average=$answer.averagePotential;piece=$Raw.pieceName} -Compress)+"`n",$utf8)}
-      if($answer.action-eq'markDiscard'){$script:state.matched++;if(-not$PreviewOnly){Mark-LiveRelic $Raw $answer.observation $answer.raw;$answer.raw.discard=$true}}
+      if($answer.equippedLow-eq$true){$script:state.equippedLow++}
+      if($answer.action-eq'markDiscard'){$script:state.matched++;if(-not$PreviewOnly){Mark-LiveRelic $Raw $answer.observation $answer.raw}}
       elseif($answer.action-eq'enhance'){
         if($PreviewOnly-or$plan.upgrade-ne$true){throw '未授权强化。'}
         Upgrade-LiveRelic $answer ($script:records.Count-1);$script:restartTraversal=$true

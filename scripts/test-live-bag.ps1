@@ -16,7 +16,7 @@ public static class RelicNative {
  public static double Difference(Bitmap a,Bitmap b){return ImageHash(a)==ImageHash(b)?0:1;}
  public static bool FiveStarPanel(Bitmap b){return Rarity[Key]==5;}
  public static int RedPixels(Bitmap b){return b.GetPixel(0,0).R>200?100:0;}
- public static void ClickDiscard(object w,int x,int y){Marks++;if(!MarkClicks.ContainsKey(Key))MarkClicks[Key]=0;MarkClicks[Key]++;Discarded[Key]=!Discarded[Key];}
+ public static void ClickDiscard(object w,int x,int y){Marks++;if(!MarkClicks.ContainsKey(Key))MarkClicks[Key]=0;MarkClicks[Key]++;if(Key!="refused-equipped")Discarded[Key]=!Discarded[Key];}
  public static void ClickVerifiedControl(object w,int x,int y){Unlocks++;Locks[Key]=!Locks[Key];}
  public static void HoverControl(object w,int x,int y){}
  public static void TapNavigation(object w,string key){Navs++;if(NoNavigation)return;int row=Index/9,start=row*9,end=Math.Min(Keys.Length-1,start+8);if(key=="D")Index=Math.Min(end,Index+1);else if(key=="A")Index=Math.Max(start,Index-1);else if(key=="S"&&start+9<Keys.Length)Index=Math.Min(Keys.Length-1,Index+9);else throw new Exception("Invalid model navigation");}
@@ -35,7 +35,7 @@ function Start-Sleep {}
 function Check-Stop {if($script:stopAt-gt 0-and$state.scanned-ge$script:stopAt){throw(New-Object OperationCanceledException('Model cancellation'))}}
 function Check-Inventory {Check-Stop;return $true}
 function Read-Region($b,$r,$name){if($name-eq'count'){return ,@(@{text=('遗器数量 '+$script:bag.Count+'/3000')})};return ,@()}
-function Read-Selected($b,$index){$r=Clone $script:bag[[RelicNative]::Index];$r._uid='live-'+$index;$key=$r.testKey;$r.lock=[RelicNative]::Locks[$key];$r.discard=[RelicNative]::Discarded[$key];return $r}
+function Read-Selected($b,$index){$r=Clone $script:bag[[RelicNative]::Index];$r._uid='live-'+$index;$key=$r.testKey;$r.discard=[RelicNative]::Discarded[$key];$r.lock=if($r.discard){$null}else{[RelicNative]::Locks[$key]};return $r}
 function Save-State($name,$message){
  & $realSave $name $message
  if($name-eq'awaitingScore'){
@@ -59,7 +59,7 @@ function Reset-Case($name,$items,[bool]$upgrade=$false){
  $script:case=$name;$script:bag=@($items);$script:requests=0;$script:lastPrinted=-1;$script:stopAt=0
  $script:JobDirectory=Join-Path $root ('work/bag-'+$name+'-'+[Guid]::NewGuid().ToString('N'));[IO.Directory]::CreateDirectory($JobDirectory)|Out-Null;$script:statusPath=Join-Path $JobDirectory 'status.json'
  $script:state=@{kind='live';scanned=0;inventoryCount=$bag.Count;marked=0;unlocked=0;attempted=0;equippedLow=0;skipped=0;matched=0;unrecognized=0;confirmedSteps=0;submittedSteps=0;kept=0;passes=1;totalInspected=0}
- $script:plan=@{characters=@();allowUnlockLowPotential=$true;upgrade=$upgrade;maxMarks=0};$script:markerJob=@{kind='live';directory=$JobDirectory;allowUnlockLowPotential=$true;upgrade=$upgrade};$script:PreviewOnly=$false;$script:window=$null;$script:layout=Get-RelicLayout1080 1920 1080
+ $script:plan=@{characters=@();allowUnlockLowPotential=$true;allowEquippedDiscard=$true;upgrade=$upgrade;maxMarks=0};$script:markerJob=@{kind='live';directory=$JobDirectory;allowUnlockLowPotential=$true;allowEquippedDiscard=$true;upgrade=$upgrade};$script:PreviewOnly=$false;$script:window=$null;$script:layout=Get-RelicLayout1080 1920 1080
  [RelicNative]::Keys=[string[]]@($bag|ForEach-Object{$_.testKey});[RelicNative]::Index=0;[RelicNative]::Marks=0;[RelicNative]::Unlocks=0;[RelicNative]::Navs=0;[RelicNative]::NoNavigation=$false
  [RelicNative]::Locks.Clear();[RelicNative]::Discarded.Clear();[RelicNative]::Rarity.Clear();[RelicNative]::Visits.Clear();[RelicNative]::MarkClicks.Clear()
  foreach($r in $bag){[RelicNative]::Locks[$r.testKey]=($r.lock-eq$true);[RelicNative]::Discarded[$r.testKey]=($r.discard-eq$true);[RelicNative]::Rarity[$r.testKey]=$r.rarity}
@@ -76,7 +76,7 @@ try{
  for($i=0;$i-lt$BagCount;$i++){$r=Item $fixture.junk ('bag-'+$i);switch($i%20){
   {$_-ge 7-and$_-le 12}{$r.lock=$true}
   13{$r=Item $fixture.high[-1] ('bag-'+$i)}
-  14{$r.level=15;$r.mainstat_value=705;$r.location='equipped';$r.lock=$true}
+  14{$r.level=15;$r.mainstat_value=705;$r.location='live-equipped';$r.lock=$true}
   15{$r.discard=$true}
   16{$r.rarity=4}
   17{$r.mainstat_value=1}
@@ -86,19 +86,23 @@ try{
  Reset-Case ('mixed-duplicates-'+$BagCount) $items.ToArray()
  Assert (-not(Run-Case)) 'The full 3000-relic simulation traverses successfully'
  Assert ($state.state-eq'partial'-and$state.scanned-eq$BagCount-and[RelicNative]::Visits.Count-eq$BagCount) 'Every physical slot is visited, including the three-cell final row'
- Assert ($state.marked-eq($BagCount/20*13)-and$state.unlocked-eq($BagCount/20*6)-and[RelicNative]::Marks-eq($BagCount/20*13)-and[RelicNative]::Unlocks-eq($BagCount/20*6)) 'All and only eligible low items are unlocked/marked'
- Assert ($state.equippedLow-eq($BagCount/20)-and$state.unrecognized-eq($BagCount/20)-and$state.confirmedSteps-eq 0) 'Equipped and unrecognized relics stay protected; cleanup does not spend materials'
+ Assert ($state.marked-eq($BagCount/20*14)-and$state.unlocked-eq($BagCount/20*7)-and[RelicNative]::Marks-eq($BagCount/20*14)-and[RelicNative]::Unlocks-eq($BagCount/20*7)) 'All eligible low items including equipped relics are unlocked and marked'
+ Assert ($state.equippedLow-eq($BagCount/20)-and$state.unrecognized-eq($BagCount/20)-and$state.confirmedSteps-eq 0) 'Equipped low items are reported and cleanup leaves unrecognized relics and materials alone'
  Assert (@([RelicNative]::MarkClicks.Values|Where-Object{$_-gt 1}).Count-eq 0) 'No identical-looking relic is toggled twice'
  $snapshot=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $JobDirectory 'snapshot.json'),$utf8));Assert ($snapshot.relics.Count-eq$BagCount-and$snapshot.metadata.partial) 'Full mixed inventory preserves all entries and reports recognition gaps'
  Write-Host ([string]$BagCount+'-relic simulation passed; scoring requests='+$requests)
+ $refused=Item $fixture.junk 'refused-equipped';$refused.location='live-equipped'
+ Reset-Case 'continue-after-refused-mark' @($refused,(Item $fixture.junk 'next-low'))
+ Assert (-not(Run-Case)-and$state.state-eq'partial'-and$state.pending-eq 1) 'An individual refused mark does not stop the bag'
+ Assert ($state.scanned-eq 2-and$state.marked-eq 1-and[RelicNative]::MarkClicks['refused-equipped']-eq 1-and[RelicNative]::Discarded['next-low']) 'The next relic is marked without repeating the refused click'
  $items=New-Object 'Collections.Generic.List[object]';$script:recipes=@{};$script:steps=@{}
  for($i=0;$i-lt 3;$i++){foreach($kind in @('high','low')){$key=$kind+'-'+$i;$recipe=$fixture.$kind;$r=Item $recipe[0] $key;$r.lock=$true;$items.Add($r);$recipes[$key]=$recipe;$steps[$key]=0}}
  $locked=Item $fixture.junk 'locked-static';$locked.lock=$true;$items.Add($locked);$items.Add((Item $fixture.junk 'low-static'))
- $equipped=Item $fixture.junk 'equipped-static';$equipped.location='equipped';$items.Add($equipped)
+ $equipped=Item $fixture.junk 'equipped-static';$equipped.location='live-equipped';$items.Add($equipped)
  for($i=0;$i-lt 10;$i++){$r=Item $fixture.junk ('material-'+$i);$r.rarity=4;$items.Add($r)}
  Reset-Case 'two-phase-initial-cleanup' $items.ToArray()
  Assert (-not(Run-Case)) 'The first one-click cleanup finishes before enhancement'
- Assert ($state.marked-eq 2-and$state.unlocked-eq 1-and$state.confirmedSteps-eq 0) 'Initial cleanup only unlocks and marks static low items without spending'
+ Assert ($state.marked-eq 3-and$state.unlocked-eq 1-and$state.confirmedSteps-eq 0-and[RelicNative]::Discarded['equipped-static']) 'Initial cleanup marks all static low items including equipped relics without spending'
  Assert (@($recipes.Keys|Where-Object{-not[RelicNative]::Locks[$_]}).Count-eq 0) 'High-potential locked embryos remain locked during cleanup'
  # Carry the SAME inventory and verified game flags into the second button/run.
  foreach($r in $script:bag){$key=$r.testKey;$r.lock=[RelicNative]::Locks[$key];$r.discard=[RelicNative]::Discarded[$key]}

@@ -17,6 +17,6 @@ globalThis.AccountRoster=(()=>{
   if(!saved)throw Error('请先在“账号角色”勾选五星角色。');
   return RelicEngine.parse({...imported.root,characters:saved.characters,metadata:{...imported.root.metadata,rosterDigest:saved.digest}});
  }
- function settings(saved={}){return RelicEngine.cleanupSettings({...saved,scope:'owned',selected:[]});}
+ function settings(saved={}){return RelicEngine.cleanupSettings({...saved,scope:'owned',selected:[]},{includeEquipped:true});}
  return {catalog,valid,bind,settings};
 })();
