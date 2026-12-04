@@ -43,6 +43,10 @@ globalThis.LiveFlow=(()=>{
    if(lower.rows[0]?.best?.average>=80){answer.action='enhance';answer.unlockFirst=r.lock===true;answer.targetLevel=Math.min(15,(Math.floor(r.level/3)+1)*3);answer.reason=(answer.unlockFirst?'平均满级潜力达到 80，解锁后强化至 +':'平均满级潜力达到 80，强化至 +')+answer.targetLevel;}
    else{answer.action='skip';answer.reason='隐藏小数导致评分跨过 80，保留并跳过';}
   }
+  if(request.loadout===true){
+   if(!options.loadout)throw Error('当前任务缺少开始时的配装记录。');
+   return LoadoutFlow.adjust(answer,E.parse({relics:[variants[0]]}).relics[0],options.loadout);
+  }
   return answer;
  }
  return{score};

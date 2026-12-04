@@ -10,8 +10,8 @@ dialog{border:1px solid #ffffffc9;border-radius:22px;box-shadow:0 20px 80px #244
 .roster-summary{border:0;border-radius:10px;padding:9px 12px;margin:12px 0 0;background:#e8f1fb;color:#486e9c;font-size:11px;text-align:left;cursor:pointer;width:100%}.roster-summary:disabled{cursor:default}.roster-heading{display:flex;align-items:center;justify-content:space-between;gap:20px}.roster-heading strong{font-size:19px;color:#34435a}.roster-heading p{color:#8b99aa;font-size:12px}.roster-heading .primary{min-width:112px}.roster-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:20px 0}.roster-person{display:flex;align-items:center;gap:12px;background:#f5f8fc;border:1px solid #e9eef5;padding:15px 13px;border-radius:13px}.roster-person>span{color:#d6ae63;font-size:20px}.roster-person strong{display:block;font-size:12px;font-weight:550;color:#42536a}.roster-person small{display:block;margin-top:6px;color:#93a1b4;font-size:10px}.roster-empty{grid-column:1/-1;text-align:center;color:#8d9bae;padding:36px 16px;background:#f5f8fc;border-radius:12px}@media(max-width:680px){.roster-list{grid-template-columns:repeat(2,minmax(0,1fr))}.roster-heading{gap:8px}.roster-heading strong{font-size:16px}.roster-heading .primary{min-width:90px}.roster-summary{font-size:10px;margin-top:8px}.rule-chips{margin-bottom:12px}}
 
 #rosterForm .roster-heading{margin-bottom:12px}
-.optimize-task{grid-column:1/-1;min-height:52px;padding-top:9px;padding-bottom:9px}
 .control-pane{max-height:100%;overflow:auto;padding-bottom:8px}
+.roster-quick-actions[hidden]{display:none}
 .roster-quick-actions{display:flex;gap:8px;margin-top:12px}
 .roster-quick-actions button{padding:6px 12px;border:1px solid #dce6f2;border-radius:8px;background:#f5f8fc;color:#486e9c;cursor:pointer}
 .roster-quick-actions button:hover{background:#e8f1fb}
@@ -44,13 +44,14 @@ dialog{border:1px solid #ffffffc9;border-radius:22px;box-shadow:0 20px 80px #244
 <div class="app">
 <aside class="sidebar"><div class="brand"><span class="brand-mark"><svg><use href="#i-star"/></svg></span><div class="brand-copy"><strong>绷铁遗器</strong><small>一键分解</small></div></div>
 <nav class="navbar" aria-label="主导航"><div class="nav-current" aria-current="page"><svg><use href="#i-grid"/></svg><span>遗器整理</span></div><button id="detailsBtn" disabled title="评分明细"><svg><use href="#i-chart"/></svg><span>评分明细</span></button><button id="rosterBtn" title="账号角色"><svg><use href="#i-star"/></svg><span>账号角色</span><small id="rosterCount" class="nav-count">未勾选</small></button><button id="settingsBtn" title="设置"><svg><use href="#i-gear"/></svg><span>设置</span></button></nav>
-<div class="sidebar-bottom"><button id="importBtn" class="import-button" title="导入背包"><svg><use href="#i-import"/></svg><span>导入背包</span></button><input id="fileInput" type="file" accept=".json" hidden><button id="demoBtn" hidden>体验示例</button><small class="version">v1.7.0 · 测试版</small></div></aside>
+<div class="sidebar-bottom"><button id="importBtn" class="import-button" title="导入背包"><svg><use href="#i-import"/></svg><span>导入背包</span></button><input id="fileInput" type="file" accept=".json" hidden><button id="demoBtn" hidden>体验示例</button><small class="version">v1.7.1 · 测试版</small></div></aside>
 <section class="main"><header class="topbar"><div><span class="section-kicker">遗器管理</span><h1 id="taskTitle">遗器清理</h1></div><span class="resolution">1920 × 1080<span>简体中文</span></span></header>
 <main class="workspace"><div class="character-stage" aria-hidden="true"><div class="art-halo"></div><img id="characterBackground" alt=""><div class="art-shade"></div></div>
 <section class="control-pane"><div class="task-title"><h2>留下好胚子</h2><p>平均满级潜力 · 80 分</p></div>
-<select id="mode" aria-label="操作模式" hidden><option value="discard">弃置</option><option value="upgrade">强化</option><option value="optimize">自动筛选强化</option></select>
-<div class="task-list" aria-label="任务选择"><button id="discardModeBtn" class="task-item selected" aria-pressed="true"><svg><use href="#i-clean"/></svg><span>低分弃置<small>自动筛选与标记</small></span><i></i></button><button id="upgradeModeBtn" class="task-item" aria-pressed="false"><svg><use href="#i-gem"/></svg><span>胚子强化<small>每次强化 +3</small></span><i></i></button><button id="optimizeModeBtn" class="task-item optimize-task" aria-pressed="false"><svg><use href="#i-star"/></svg><span>自动筛选强化<small>自选角色 · 每档重新评分</small></span><i></i></button></div>
+<select id="mode" aria-label="操作模式" hidden><option value="discard">弃置</option><option value="upgrade">强化</option><option value="optimize">自动筛选强化</option><option value="loadout">配队遗器升级</option></select>
+<div class="task-list" aria-label="任务选择"><button id="discardModeBtn" class="task-item selected" aria-pressed="true"><svg><use href="#i-clean"/></svg><span>低分弃置<small>自动筛选与标记</small></span><i></i></button><button id="upgradeModeBtn" class="task-item" aria-pressed="false"><svg><use href="#i-gem"/></svg><span>胚子强化<small>每次强化 +3</small></span><i></i></button><button id="optimizeModeBtn" class="task-item" aria-pressed="false"><svg><use href="#i-star"/></svg><span>自动筛选强化<small>按角色评分</small></span><i></i></button><button id="loadoutModeBtn" class="task-item" aria-pressed="false"><svg><use href="#i-chart"/></svg><span>配队遗器升级<small>对照现役 · 查替换</small></span><i></i></button></div>
 <button id="rosterSummaryBtn" class="roster-summary">勾选已有的五星角色</button>
+<div id="loadoutTools" class="roster-quick-actions" hidden><button id="loadoutBaselineBtn">穿戴记录</button><button id="loadoutReportBtn">替换建议</button></div>
 <div id="ruleChips" class="rule-chips"><span>潜力 &lt;80 弃置</span><span>+15 看当前分</span><span>低分自动解锁</span></div>
 <section class="stats" aria-label="背包统计"><div><span>五星遗器</span><b id="total">—</b></div><div><span>已评分</span><b id="scored">—</b></div><div><span>保留 / 跳过</span><b id="kept">—</b></div><div><span>已标记</span><b id="low">—</b></div></section>
 <div id="coverage" class="coverage"></div><button id="universalWarningBtn" class="equipped-warning" hidden></button><button id="equippedWarningBtn" class="equipped-warning" hidden></button><button id="unfinishedWarningBtn" class="equipped-warning" hidden></button><section class="progress"><div class="progress-head"><strong id="phase">准备就绪</strong><span class="state-dot"></span></div><progress id="progress" max="1" value="0"></progress><div id="status" role="status">勾选五星角色后读取背包。</div></section></section>
@@ -1870,6 +1871,113 @@ globalThis.NumericOcr=(()=>{
  return{resolve};
 })();
 
+globalThis.LoadoutFlow=(()=>{
+ 'use strict';
+ const E=RelicEngine;
+ const rolesId=profileId=>String(profileId).replace(/b1$/,'');
+ function prepare(baseline){
+  const bag=E.parse({relics:baseline.relics});
+  return {
+   capturedAt:baseline.capturedAt,
+   roles:baseline.characters.map(({id,name})=>{
+    const profile=E.optimizationProfile(id);
+    if(!profile)throw Error('配装记录中的角色缺少评分资料。');
+    const meta=E.metadata(profile);
+    const worn=bag.relics.filter(relic=>relic.owner===rolesId(id));
+    const slots=new Map();
+    for(const relic of worn){
+     if(slots.has(relic.part)){slots.set(relic.part,null);continue;}
+     if(relic.scoringIssues.length){slots.set(relic.part,null);continue;}
+     const score=E.evaluate(relic,profile,meta);
+     slots.set(relic.part,score?{relic,score:score.current}:null);
+    }
+    return {id,name,profile,meta,worn,slots};
+   }),
+  };
+ }
+ function totalStat(relic,stat){
+  const main=relic.main.stat===stat?relic.main.value:0;
+  const sub=relic.substats.find(s=>s.stat===stat)?.value??0;
+  return main+sub;
+ }
+ function preservesSpeed(relic,old,meta){
+  if(meta.stats.SPD<0.5&&old.main.stat!=='SPD')return true;
+  const required=totalStat(old,'SPD');
+  let possible=totalStat(relic,'SPD');
+  const spdHigh=HSRCore.SubStatValues.SPD[5].high;
+  if(relic.enhance<15&&relic.main.stat!=='SPD'){
+   const rolls=Math.ceil((15-relic.enhance)/3)-(4-relic.substats.length);
+   if(possible>0)possible+=Math.max(0,rolls)*spdHigh;
+   else if(relic.substats.length===3)possible+=(1+Math.max(0,rolls))*spdHigh;
+  }
+  return possible+1e-6>=required;
+ }
+ function options(relic,context){
+  if(relic.owner!==''||relic.discarded!==false||relic.scoringIssues.length)return [];
+  const opportunities=[];
+  for(const role of context.roles){
+   const old=role.slots.get(relic.part);
+   if(!old||old.relic.setId!==relic.setId)continue;
+   const oldMain=old.relic.main.stat;
+   if(['SPD','Energy Regeneration Rate','Effect Hit Rate','Outgoing Healing Boost'].includes(oldMain)&&relic.main.stat!==oldMain)continue;
+   if(!preservesSpeed(relic,old.relic,role.meta))continue;
+   const score=E.evaluate(relic,role.profile,role.meta);
+   if(!score||(relic.main.stat!==oldMain&&!score.mainRecommended))continue;
+   const estimate=relic.enhance===15?score.current:score.average;
+   const gain=estimate-old.score;
+   if(estimate>=80&&gain>0.05)opportunities.push({role,old,relic,score:estimate,gain});
+  }
+  return opportunities;
+ }
+ function adjust(answer,lowerRelic,context){
+  if(answer.action!=='enhance')return answer;
+  const matches=options(lowerRelic,context);
+  if(!matches.length){
+   answer.action='keep';
+   answer.unlockFirst=false;
+   answer.reason='高分备用，暂无保套装且优于现役的部位';
+   answer.row.status='keep';
+   answer.row.reasons=[answer.reason];
+   answer.raw={...answer.raw,loadoutReserve:true};
+   return answer;
+  }
+  const match=matches[0];
+  answer.targetCharacterId=match.role.id;
+  answer.row.loadoutTarget=match.role.name;
+  answer.reason=match.role.name+' '+E.PARTS[lowerRelic.part]+' · 预计 '+match.score.toFixed(1)+' 分，现役 '+match.old.score.toFixed(1)+' 分';
+  return answer;
+ }
+ function lowerBound(observation){
+  const raw={
+   ...observation,
+   substats:observation.substats.map(s=>({...s,value:UpgradeFlow.possibleValues(s.key,s.value,15).low})),
+  };
+  return E.parse({relics:[raw]}).relics[0];
+ }
+ function recommendations(run){
+  const context=prepare(run.baseline);
+  const candidates=run.enhanced
+   .filter(r=>r.rarity===5&&r.level===15&&r.location===''&&r.discard===false)
+   .map((raw,index)=>({raw,index,matches:options(lowerBound(raw),context)}));
+  const used=new Set(),recommendations=[];
+  for(const role of context.roles){
+   for(const part of role.slots.keys()){
+    let best;
+    for(const candidate of candidates){
+     if(used.has(candidate.index))continue;
+     const match=candidate.matches.find(entry=>entry.role===role&&entry.relic.part===part);
+     if(match&&(!best||match.gain>best.match.gain))best={candidate,match};
+    }
+    if(!best)continue;
+    used.add(best.candidate.index);
+    recommendations.push({...best.match,observation:best.candidate.raw});
+   }
+  }
+  return recommendations;
+ }
+ return {prepare,options,adjust,recommendations};
+})();
+
 globalThis.LiveFlow=(()=>{
  'use strict';
  async function inspect(request,options={}){
@@ -1915,6 +2023,10 @@ globalThis.LiveFlow=(()=>{
    if(lower.rows[0]?.best?.average>=80){answer.action='enhance';answer.unlockFirst=r.lock===true;answer.targetLevel=Math.min(15,(Math.floor(r.level/3)+1)*3);answer.reason=(answer.unlockFirst?'平均满级潜力达到 80，解锁后强化至 +':'平均满级潜力达到 80，强化至 +')+answer.targetLevel;}
    else{answer.action='skip';answer.reason='隐藏小数导致评分跨过 80，保留并跳过';}
   }
+  if(request.loadout===true){
+   if(!options.loadout)throw Error('当前任务缺少开始时的配装记录。');
+   return LoadoutFlow.adjust(answer,E.parse({relics:[variants[0]]}).relics[0],options.loadout);
+  }
   return answer;
  }
  return{score};
@@ -1925,6 +2037,8 @@ globalThis.LiveFlow=(()=>{
  let rosterSelection=globalThis.LOCAL_CONFIG?.roster,roster=AccountRoster.valid(rosterSelection),bagReady=globalThis.LOCAL_CONFIG?.bagReady===true,imported=null,result=null,settings=AccountRoster.settings(),busy=false,running=false,watching=false,upgradePlan=null,stopping=false,startPending=false,capturingFast=false,markedInRun=null,lastLivePass=null,scoreAbort=new AbortController(),stopError='';const answeredScores=new Set();
  try{const saved=JSON.parse(localStorage.getItem('hsr-relic-settings-v1')||'null');if(saved)settings=AccountRoster.settings({...settings,...saved});}catch{}
  let optimizationIds=globalThis.LOCAL_CONFIG?.optimizationRoster?.ids??[];
+ let loadoutIds=globalThis.LOCAL_CONFIG?.loadoutRoster?.ids??[];
+ let loadoutContext=null;
  const decisionName=r=>r.discarded===true?'已标记弃置':r.universalProtection?'通用高速保留':names[E.status(r)];
  const names={keep:'高分保留',upgrade:'高潜力胚子',discard:'待标记弃置',review:'受保护 / 数据异常'};
  function message(text,phase){$('status').textContent=text;if(phase)$('phase').textContent=phase;}
@@ -1932,20 +2046,27 @@ globalThis.LiveFlow=(()=>{
  function plan(){try{return $('mode').value==='upgrade'?UpgradeFlow.buildPlan(result,imported):E.buildMarkPlan(result,imported);}catch{return null;}}
  const isDiscardMode=()=>$('mode').value==='discard';
  const isOptimizationMode=()=>$('mode').value==='optimize';
- const canScore=()=>isOptimizationMode()?optimizationIds.length>0:!!roster;
- const chooseRolesMessage=()=>isOptimizationMode()?'请先选择评分角色。':'请先勾选角色。';
+ const isLoadoutMode=()=>$('mode').value==='loadout';
+ const canScore=()=>isLoadoutMode()?loadoutIds.length>0:isOptimizationMode()?optimizationIds.length>0:!!roster;
+ const chooseRolesMessage=()=>isLoadoutMode()?'请先选择配队角色。':isOptimizationMode()?'请先选择评分角色。':'请先勾选角色。';
  const hasDiscardSelection=()=>Array.isArray(roster?.discardIds);
  const discardCount=()=>AccountRoster.discardCharacters(roster).length;
  function controls(){
   document.querySelector('.app').dataset.running=String(running);
-  const optimizing=isOptimizationMode(),upgrading=!isDiscardMode(),locked=busy||running||watching;
+  const loadout=isLoadoutMode(),optimizing=isOptimizationMode(),upgrading=!isDiscardMode(),locked=busy||running||watching;
   const scopeMissing=!upgrading&&discardCount()===0;
   $('ruleChips').innerHTML=upgrading?'<span>每次强化 +3</span><span>平均潜力 ≥80</span><span>四星及以下材料</span>':'<span>潜力 &lt;80 弃置</span><span>+15 看当前分</span><span>低分自动解锁</span>';
-  $('markBtn').textContent=optimizing?'开始自动筛选强化':upgrading?'开始强化并弃置':'开始筛选并标记';
-  $('taskTitle').textContent=optimizing?'自动筛选强化':upgrading?'遗器强化':'遗器清理';
-  for(const [id,active]of [['discardModeBtn',!upgrading],['upgradeModeBtn',upgrading&&!optimizing],['optimizeModeBtn',optimizing]]){$(id).classList.toggle('selected',active);$(id).setAttribute('aria-pressed',String(active));$(id).disabled=locked;}
-  $('rosterSummaryBtn').textContent=optimizing?'选择评分角色'+(optimizationIds.length?' · 已选 '+optimizationIds.length+' 位':''):!roster?'勾选已有的五星角色':upgrading?'已勾选五星 '+roster.characters.length+' 位':scopeMissing?'勾选弃置角色':'弃置角色 · '+(hasDiscardSelection()?'已选 ':'全部 ')+discardCount()+' 位';
-  $('rulesSummary').textContent=upgrading?'未装备的胚子逐档强化 +3 · 低于 80 标记弃置':'未满级看平均潜力，+15 看当前分 · 低于 80 标记'+(hasDiscardSelection()?' · 已装备待复核':'，含已装备。');
+  $('markBtn').textContent=loadout?'开始配队遗器升级':optimizing?'开始自动筛选强化':upgrading?'开始强化并弃置':'开始筛选并标记';
+  $('taskTitle').textContent=loadout?'配队遗器升级':optimizing?'自动筛选强化':upgrading?'遗器强化':'遗器清理';
+  for(const [id,mode]of [['discardModeBtn','discard'],['upgradeModeBtn','upgrade'],['optimizeModeBtn','optimize'],['loadoutModeBtn','loadout']]){
+   const active=$('mode').value===mode;
+   $(id).classList.toggle('selected',active);$(id).setAttribute('aria-pressed',String(active));$(id).disabled=locked;
+  }
+  $('rosterSummaryBtn').textContent=loadout?'选择配队角色'+(loadoutIds.length?' · 已选 '+loadoutIds.length+' 位':''):optimizing?'选择评分角色'+(optimizationIds.length?' · 已选 '+optimizationIds.length+' 位':''):!roster?'勾选已有的五星角色':upgrading?'已勾选五星 '+roster.characters.length+' 位':scopeMissing?'勾选弃置角色':'弃置角色 · '+(hasDiscardSelection()?'已选 ':'全部 ')+discardCount()+' 位';
+  $('rulesSummary').textContent=loadout?'对照现役，逐档重评。完成后查看新 +15 的替换建议。':upgrading?'未装备的胚子逐档强化 +3 · 低于 80 标记弃置':'未满级看平均潜力，+15 看当前分 · 低于 80 标记'+(hasDiscardSelection()?' · 已装备待复核':'，含已装备。');
+  $('loadoutTools').hidden=!loadout;
+  $('loadoutBaselineBtn').disabled=locked||!loadoutIds.length;
+  $('loadoutReportBtn').disabled=locked;
   $('captureBtn').disabled=locked||!globalThis.LOCAL_CONFIG;
   $('markBtn').disabled=locked||!canScore()||scopeMissing||!bagReady;
   $('markBtn').title=!canScore()?chooseRolesMessage():scopeMissing?'先勾选弃置角色':!bagReady?'先读取背包':'';
@@ -1953,10 +2074,10 @@ globalThis.LiveFlow=(()=>{
   for(const id of ['settingsBtn','importBtn','demoBtn','mode','rosterBtn','rosterSummaryBtn','equippedWarningBtn','unfinishedWarningBtn','universalWarningBtn'])$(id).disabled=locked;
   $('detailsBtn').disabled=!result||locked;
  }
- function unfinishedRows(){if(!imported?.root.metadata?.upgradeRequested)return[];return(result?.rows||[]).filter(r=>!r.universalProtection&&r.discarded!==true&&(!r.owner||r.owner==='live-protected-footer')&&(r.enhance<15||!Number.isFinite(r.best?.current)||r.best.current<80||r.owner===null||r.owner==='live-protected-footer'||r.locked===null||r.discarded===null));}
+ function unfinishedRows(){if(isLoadoutMode()||!imported?.root.metadata?.upgradeRequested)return[];return(result?.rows||[]).filter(r=>!r.universalProtection&&r.discarded!==true&&(!r.owner||r.owner==='live-protected-footer')&&(r.enhance<15||!Number.isFinite(r.best?.current)||r.best.current<80||r.owner===null||r.owner==='live-protected-footer'||r.locked===null||r.discarded===null));}
  function showUnfinished(){const rows=unfinishedRows();dialog('未完成处理的遗器',`<p class="dialog-note">以下项目尚未完成。解决材料不足、识别或停止问题后，可重新运行强化并弃置；未完整遍历的背包还可能有未检查项目。</p><div class="table-wrap"><table><thead><tr><th>遗器</th><th>等级</th><th>判断分数</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.setName)} · ${esc(E.PARTS[r.part])}</td><td>+${r.enhance}</td><td>${Number.isFinite(r.best?.[r.enhance===15?'current':'average'])?r.best[r.enhance===15?'current':'average'].toFixed(1):'未评分'}</td></tr>`).join('')}</tbody></table></div>`);}
  function equippedLowRows(){return(result?.rows||[]).filter(r=>r.owner&&r.owner!=='live-protected-footer'&&Number.isFinite(r.best?.[r.enhance===15?'current':'average'])&&r.best[r.enhance===15?'current':'average']<80);}
- function showEquippedWarning(){const rows=equippedLowRows();if(!rows.length)return;dialog('已装备的低分遗器',`<p class="dialog-note">${isOptimizationMode()?'已装备的低分遗器待复核。':'已装备的低分遗器可以尝试标记弃置。'}</p><div class="table-wrap"><table><thead><tr><th>遗器</th><th>等级</th><th>判断分数</th><th>状态</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.setName)} · ${esc(E.PARTS[r.part])}</td><td>+${r.enhance}</td><td>${r.best[r.enhance===15?'current':'average'].toFixed(1)} · ${r.enhance===15?'当前分':'平均潜力'}</td></tr>`).join('')}</tbody></table></div>`);}
+ function showEquippedWarning(){const rows=equippedLowRows();if(!rows.length)return;dialog('已装备的低分遗器',`<p class="dialog-note">${isOptimizationMode()||isLoadoutMode()?'已装备的低分遗器待复核。':'已装备的低分遗器可以尝试标记弃置。'}</p><div class="table-wrap"><table><thead><tr><th>遗器</th><th>等级</th><th>判断分数</th><th>状态</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.setName)} · ${esc(E.PARTS[r.part])}</td><td>+${r.enhance}</td><td>${r.best[r.enhance===15?'current':'average'].toFixed(1)} · ${r.enhance===15?'当前分':'平均潜力'}</td></tr>`).join('')}</tbody></table></div>`);}
  function render(){const protectedRows=(result?.rows||[]).filter(r=>r.universalProtection);$('universalWarningBtn').hidden=!protectedRows.length;$('universalWarningBtn').textContent='通用高速保护 '+protectedRows.length+' 件'+(protectedRows.some(r=>r.discarded)?' · 含已弃置，请复核':' · 查看');const count=roster?.characters.length||0;$('rosterCount').textContent=count?String(count):'未勾选';const unfinished=unfinishedRows();$('unfinishedWarningBtn').hidden=!unfinished.length;$('unfinishedWarningBtn').textContent='未完成处理 '+unfinished.length+' 件 · 查看';const eq=equippedLowRows();$('equippedWarningBtn').hidden=!eq.length;$('equippedWarningBtn').textContent='已装备低分 '+eq.length+' 件 · 查看提醒';
   const rows=result?.rows||[],d=result?.diagnostics;const counts={keep:0,upgrade:0,discard:0,review:0};for(const r of rows)counts[E.status(r)]++;
   for(const [id,val]of Object.entries({total:result?rows.length:imported?imported.root.relics.filter(r=>r.rarity===5).length:'—',scored:d?.scored??'—',kept:result?counts.keep+counts.upgrade:'—',low:result?(markedInRun??rows.filter(r=>r.discarded===true).length):'—'}))$(id).textContent=val;
@@ -1964,6 +2085,11 @@ globalThis.LiveFlow=(()=>{
   $('rulesSummary').textContent=`${'已有'}五星 · 未满级看平均潜力，+15 看当前分 · 低于 80 标记，含已装备。`;controls();
  }
  async function assessBag(){
+  if(isLoadoutMode()){
+   if(!loadoutIds.length)return null;
+   const actualIds=new Map(imported.owned.map(id=>[id.replace(/b1$/,''),id]));
+   return E.analyze(imported,E.optimizationSettings(loadoutIds.map(id=>actualIds.get(id.replace(/b1$/,''))||id)),p=>$('progress').value=p);
+  }
   if(isOptimizationMode()){
    if(!optimizationIds.length)return null;
    return E.analyze(imported,E.optimizationSettings(optimizationIds),p=>$('progress').value=p);
@@ -1984,7 +2110,7 @@ globalThis.LiveFlow=(()=>{
  async function loadFile(file){if(!file)return;if(file.size>45*1024*1024)throw Error('文件请控制在 45 MB 内。');markedInRun=null;const next=E.parse(await file.text());if(next.session)throw Error('请导入原始背包 JSON。');imported=next;result=null;render();if(!canScore()){message('背包已导入。'+chooseRolesMessage(),'背包已导入');return;}await analyze();message(result?'背包已导入并评分。':'背包已导入，请勾选弃置角色。',result?'评分完成':'背包已导入');}
 
  function focusGame(){globalThis.chrome?.webview?.postMessage('focus-game');}
- async function startLive(preview,upgrade=false,optimize=false){if(busy||running||watching)return;if(!preview){if(!canScore()){showRoster(optimize?'optimize':'account');return;}if(!upgrade&&!discardCount()){showRoster('discard');return;}if(!bagReady){message('请先读取背包。','准备就绪');return;}}else bagReady=false;running=true;stopping=false;startPending=true;markedInRun=preview?null:0;answeredScores.clear();lastLivePass=null;scoreAbort=new AbortController();stopError='';if(preview){imported=null;result=null;}render();try{focusGame();await new Promise(r=>setTimeout(r,150));if(stopping){startPending=false;running=false;message('已停止。','已停止');controls();return;}await api('live/start',{settings,previewOnly:preview,upgrade,...(optimize?{optimize:true}:{})});startPending=false;if(stopping)await api('marker/stop',{});message(stopping?'正在停止…':preview?'正在读取背包。':upgrade?'逐件评分，每次强化 +3 后重新判断，低于 80 标记弃置。':'开始筛选并标记，未满级看平均潜力，+15 看当前分。','正在读取');watch();}catch(e){startPending=false;running=false;message(e.message,'无法开始');controls();}}
+ async function startLive(preview,upgrade=false,optimize=false,loadout=false){if(busy||running||watching)return;if(!preview){if(!canScore()){showRoster(loadout?'loadout':optimize?'optimize':'account');return;}if(!upgrade&&!discardCount()){showRoster('discard');return;}if(!bagReady){message('请先读取背包。','准备就绪');return;}}else bagReady=false;running=true;stopping=false;startPending=true;markedInRun=preview?null:0;answeredScores.clear();lastLivePass=null;loadoutContext=null;scoreAbort=new AbortController();stopError='';if(preview){imported=null;result=null;}render();try{focusGame();await new Promise(r=>setTimeout(r,150));if(stopping){startPending=false;running=false;message('已停止。','已停止');controls();return;}await api('live/start',{settings,previewOnly:preview,upgrade,...(optimize?{optimize:true}:{}),...(loadout?{loadout:true}:{})});startPending=false;if(stopping)await api('marker/stop',{});message(stopping?'正在停止…':preview?'正在读取背包。':upgrade?'逐件评分，每次强化 +3 后重新判断，低于 80 标记弃置。':'开始筛选并标记，未满级看平均潜力，+15 看当前分。','正在读取');watch();}catch(e){startPending=false;running=false;message(e.message,'无法开始');controls();}}
  async function capture(){
   if(busy||running||watching)return;
   const previouslyReady=bagReady;
@@ -2023,47 +2149,102 @@ globalThis.LiveFlow=(()=>{
   }catch(e){bagReady=previouslyReady;message(e.message,'背包读取失败');}
   finally{capturingFast=running=startPending=stopping=false;render();}
  }
- async function liveScore(s){if(stopping||scoreAbort.signal.aborted)return;const q=s.request;if(!q||answeredScores.has(q.requestId))return;if(!q.inventoryOnly&&(q.pass??0)!==lastLivePass){lastLivePass=q.pass??0;imported=E.parse({source:'当前游戏画面',relics:[],characters:q.characters||[]});result={rows:[],diagnostics:{scored:0,total:0,protected:0,unscored:0,issues:{}},settings};}let a;try{a=await LiveFlow.score(q,settings,{signal:scoreAbort.signal});}catch(e){a={requestId:q.requestId,action:e.fatal?'stop':'skip',verified:false,raw:{_uid:q.relicId,rarity:0},reason:e.message};}
+ async function liveScore(s){if(stopping||scoreAbort.signal.aborted)return;const q=s.request;if(!q||answeredScores.has(q.requestId))return;if(!q.inventoryOnly&&(q.pass??0)!==lastLivePass){lastLivePass=q.pass??0;imported=E.parse({source:'当前游戏画面',relics:[],characters:q.characters||[]});result={rows:[],diagnostics:{scored:0,total:0,protected:0,unscored:0,issues:{}},settings};}if(q.loadout&&!loadoutContext)loadoutContext=LoadoutFlow.prepare((await api('loadout/run')).baseline);let a;try{a=await LiveFlow.score(q,settings,{signal:scoreAbort.signal,loadout:loadoutContext});}catch(e){a={requestId:q.requestId,action:e.fatal?'stop':'skip',verified:false,raw:{_uid:q.relicId,rarity:0},reason:e.message};}
  if(stopping||scoreAbort.signal.aborted)return;if(q.intent&&q.intent!=='score'&&q.intent!=='upgrade-after'){a={requestId:a.requestId,targetCharacterId:a.targetCharacterId,action:a.action,verified:a.verified,averagePotential:a.averagePotential,currentScore:a.currentScore,averageLower:a.averageLower,currentLower:a.currentLower,unlockFirst:a.unlockFirst,targetLevel:a.targetLevel,observation:a.observation,reason:a.reason};}await api('live/decision',a);answeredScores.add(q.requestId);if(q.inventoryOnly){if(a.raw?.rarity===5){imported??=E.parse({source:'当前游戏画面',relics:[]});imported.root.relics.push(a.raw);}render();return;}if(q.intent&&q.intent!=='score'&&q.intent!=='upgrade-after')return;if(!imported||!result){imported=E.parse({source:'当前游戏画面',relics:[],characters:q.characters||[]});result={rows:[],diagnostics:{scored:0,total:0,protected:0,unscored:0,issues:{}},settings};}const prior=imported.root.relics.findIndex(r=>r._uid===q.relicId);if(prior>=0)imported.root.relics[prior]=a.raw;else imported.root.relics.push(a.raw);const ri=result.rows.findIndex(r=>r.id===q.relicId);if(a.row){if(ri>=0)result.rows[ri]=a.row;else result.rows.push(a.row);}else if(ri>=0)result.rows.splice(ri,1);result.diagnostics.scored=result.rows.filter(r=>r.scores.length).length;result.diagnostics.protected=result.rows.filter(r=>r.status==='review').length;result.diagnostics.unscored=imported.root.relics.filter(r=>r.rarity!==5).length;result.diagnostics.total=imported.root.relics.length;render();}
  function drawMarker(s){if(s.kind==='live'&&s.preview!==true&&Number.isFinite(s.marked)){markedInRun=s.marked;$('low').textContent=s.marked;}running=['starting','running','awaitingScore'].includes(s.state);message(s.message||'正在标记…',running?(s.kind==='live'?(s.preview?(s.inventoryOnly?'正在读取背包':'只读评分'):s.upgrade?'正在逐次强化':'正在筛选并标记'):'正在强化'):({complete:'已完成',partial:s.upgrade?'未全部完成':'部分未识别',stopped:'已停止',failed:s.preview?'背包读取失败':s.kind==='upgrade'||s.upgrade?'强化失败':'标记失败'}[s.state]||'准备就绪'));if(running&&scoreAbort.signal.aborted)message(stopError?'停止请求未确认，请重试停止或按 F8。'+stopError:'正在停止…','正在停止');if(s.scanned&&s.inventoryCount)$('progress').value=Math.min(1,s.scanned/s.inventoryCount);if(!running)$('progress').value=s.state==='complete'?1:0;controls();}
  async function scoreRequest(s){if(stopping||scoreAbort.signal.aborted)return;if(!s.request||answeredScores.has(s.request.requestId))return;if(!upgradePlan)upgradePlan=await api('upgrade/plan');let answer;try{answer=UpgradeFlow.scoreObservation(s.request,upgradePlan);}catch(e){answer={requestId:s.request.requestId,action:'stop',reason:e.message};}if(stopping||scoreAbort.signal.aborted)return;await api('upgrade/decision',answer);answeredScores.add(s.request.requestId);}
- async function watch(){if(watching)return;watching=true;try{for(;;){const s=await api('marker/status');drawMarker(s);if(running&&s.kind==='upgrade'&&s.request)await scoreRequest(s);if(running&&s.kind==='live'&&s.request)await liveScore(s);if(s.kind==='upgrade'&&!running&&!s.preview&&imported&&(s.confirmedSteps>0||s.marked>0)){imported.captureId=null;result=null;render();}if(!running){if(s.kind==='live'){const saved=await api('live/snapshot');bagReady=saved.ready===true;if(saved.data&&(saved.data.relics?.length||s.state==="complete")){imported=E.parse(saved.data);imported.captureId=saved.captureId;result=null;if(!canScore()){render();drawMarker({...s,message:(s.message||'背包已读取。')+' '+chooseRolesMessage()});break;}result=await assessBag();render();if(s.upgrade&&s.state==='complete'&&(saved.state==='partial'||imported.root.metadata?.partial||unfinishedRows().length))drawMarker({...s,state:'partial',message:'还有未完成或未检查的项目，请查看明细后重新运行。'});else drawMarker(s);}}break;}await new Promise(r=>setTimeout(r,s.kind==='live'?180:1000));}}catch(e){running=false;stopping=true;try{await api('marker/stop',{});}catch{}message(e.message,'操作中断');controls();}finally{watching=false;controls();}}
- async function mark(){return startLive(false,!isDiscardMode(),isOptimizationMode());}
+ async function watch(){if(watching)return;watching=true;try{for(;;){const s=await api('marker/status');drawMarker(s);if(running&&s.kind==='upgrade'&&s.request)await scoreRequest(s);if(running&&s.kind==='live'&&s.request)await liveScore(s);if(s.kind==='upgrade'&&!running&&!s.preview&&imported&&(s.confirmedSteps>0||s.marked>0)){imported.captureId=null;result=null;render();}if(!running){if(s.kind==='live'){const saved=await api('live/snapshot');bagReady=saved.ready===true;if(saved.data&&(saved.data.relics?.length||s.state==="complete")){imported=E.parse(saved.data);imported.captureId=saved.captureId;result=null;if(!canScore()){render();drawMarker({...s,message:(s.message||'背包已读取。')+' '+chooseRolesMessage()});break;}result=await assessBag();render();if(s.upgrade&&s.state==='complete'&&(saved.state==='partial'||imported.root.metadata?.partial||unfinishedRows().length))drawMarker({...s,state:'partial',message:'还有未完成或未检查的项目，请查看明细后重新运行。'});else drawMarker(s);}if(s.loadout&&['complete','partial'].includes(s.state))await showLoadoutReport();}break;}await new Promise(r=>setTimeout(r,s.kind==='live'?180:1000));}}catch(e){running=false;stopping=true;try{await api('marker/stop',{});}catch{}message(e.message,'操作中断');controls();}finally{watching=false;controls();}}
+ async function mark(){return startLive(false,!isDiscardMode(),isOptimizationMode(),isLoadoutMode());}
  function dialog(title,html){$('dialogTitle').textContent=title;$('dialogBody').innerHTML=html;$('dialog').showModal();}
+ function dateLabel(value){return value?new Date(value).toLocaleString('zh-CN',{hour12:false}):'时间未记录';}
+ function pieceLabel(relic){
+  return HSRData.pieceNames[relic.setId]?.[relic.part]||relic.setName;
+ }
+ function statLine(relic){
+  const stats=[relic.main,...relic.substats];
+  return stats.map(({stat,value})=>{
+   const percent=!['SPD','HP','ATK','DEF'].includes(stat);
+   const shown=Math.floor(value*(percent?10:1)+1e-5)/(percent?10:1);
+   return esc(E.STAT_ZH[stat]||stat)+' '+shown+(percent?'%':'');
+  }).join(' · ');
+ }
+ async function showLoadoutBaseline(){
+  try{
+   const context=LoadoutFlow.prepare(await api('loadout/baseline'));
+   const rows=context.roles.flatMap(role=>role.worn.map(relic=>`<tr><td>${esc(role.name)}</td><td>${esc(E.PARTS[relic.part])}</td><td>${esc(pieceLabel(relic))} +${relic.enhance}<small>${statLine(relic)}</small></td></tr>`));
+   dialog('穿戴记录',`<p class="dialog-note">背包导出于 ${esc(dateLabel(context.capturedAt))}，记录 ${rows.length} 件五星遗器。配装变化后请重新读取背包。</p><div class="table-wrap"><table><thead><tr><th>角色</th><th>部位</th><th>现役遗器</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`);
+  }catch(e){message(e.message,'穿戴记录不可用');}
+ }
+ async function showLoadoutReport(){
+  try{
+   const run=await api('loadout/run');
+   if(!run.baseline){dialog('替换建议','<p class="dialog-note">完成一次配队遗器升级后可查看建议。</p>');return;}
+   const rows=LoadoutFlow.recommendations(run);
+   const progress=run.state==='complete'?'任务完成':'任务未完成 · 已确认的结果';
+   const summary=`<p class="dialog-note">${progress} · 按 ${esc(dateLabel(run.baseline.capturedAt))} 的穿戴比较 · 新升 +15 可替换 ${rows.length} 件</p>`;
+   const table=rows.map(({role,old,relic,score,gain})=>`<tr><td>${esc(role.name)}<small>${esc(E.PARTS[relic.part])}</small></td><td>${esc(pieceLabel(old.relic))} +${old.relic.enhance}<small>${statLine(old.relic)}</small></td><td>${esc(pieceLabel(relic))} +15<small>${statLine(relic)}</small></td><td>${old.score.toFixed(1)} → ${score.toFixed(1)}<small>+${gain.toFixed(1)} 分</small></td></tr>`);
+   dialog('新 +15 遗器替换建议',summary+(rows.length?`<div class="table-wrap"><table><thead><tr><th>角色</th><th>原遗器</th><th>新遗器</th><th>评分</th></tr></thead><tbody>${table.join('')}</tbody></table></div>`:'<p class="dialog-note">没有新强化到 +15 且符合替换条件的遗器。</p>'));
+  }catch(e){message(e.message,'替换建议读取失败');}
+ }
  function details(){if(!result)return;dialog('遗器评分明细',`<div class="detail-tools"><input id="detailSearch" placeholder="搜索套装、角色、结果或原因"><button id="exportBtn">导出评分</button></div><div class="sort-tools" aria-label="评分排序"><button id="sort-current" class="selected">当前分 ↓</button><button id="sort-average">平均潜力</button><button id="sort-best">理论上限</button></div><p class="detail-summary">已评分 ${result.diagnostics.scored} / ${result.diagnostics.total} 件。受保护不等于没有评分。</p><div class="table-wrap"><table><thead><tr><th>遗器</th><th>适配角色</th><th>当前</th><th>平均潜力</th><th>上限</th><th>结果与原因</th></tr></thead><tbody id="detailRows"></tbody></table></div>`);
   let sortKey='current',sortDirection=-1;const draw=()=>{const q=$('detailSearch').value.trim();$('detailRows').innerHTML=result.rows.filter(r=>!q||[r.setName,r.best?.name,decisionName(r),...r.reasons].join(' ').includes(q)).sort((a,b)=>{const av=a.best?.[sortKey],bv=b.best?.[sortKey];return Number.isFinite(av)&&Number.isFinite(bv)?sortDirection*(av-bv):Number.isFinite(av)?-1:Number.isFinite(bv)?1:0;}).slice(0,3000).map(r=>`<tr><td>${esc(r.setName)}<small>${esc(E.PARTS[r.part])} +${r.enhance} · ${esc(E.STAT_ZH[r.main.stat]||r.main.stat)}</small></td><td>${esc(r.best?.name||'数据异常')}</td>${['current','average','best'].map(k=>'<td>'+(Number.isFinite(r.best?.[k])?r.best[k].toFixed(1):'—')+'</td>').join('')}<td>${esc(decisionName(r))}<small>${r.reasons.map(esc).join('；')}</small></td></tr>`).join('');};for(const [key,label]of [['current','当前分'],['average','平均潜力'],['best','理论上限']])$('sort-'+key).onclick=()=>{sortDirection=sortKey===key?-sortDirection:-1;sortKey=key;for(const [k,n]of [['current','当前分'],['average','平均潜力'],['best','理论上限']]){$('sort-'+k).classList.toggle('selected',k===sortKey);$('sort-'+k).textContent=n+(k===sortKey?(sortDirection<0?' ↓':' ↑'):'');}draw();document.querySelector('.table-wrap').scrollTop=0;};$('detailSearch').oninput=draw;draw();$('exportBtn').onclick=()=>{const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(E.exportResults(result,imported),null,2)],{type:'application/json'}));a.href=url;a.download='遗器评分结果.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);};}
 
  function showRoster(kind='account'){
-  const forDiscard=kind==='discard',forOptimization=kind==='optimize';
+  const forDiscard=kind==='discard',forOptimization=kind==='optimize',forLoadout=kind==='loadout';
   const savedCharacters=forDiscard?AccountRoster.discardCharacters(roster):rosterSelection?.characters||[];
-  const selected=new Set(forOptimization?optimizationIds:savedCharacters.map(c=>String(c.id)));
+  const selected=new Set(forLoadout?loadoutIds:forOptimization?optimizationIds:savedCharacters.map(c=>String(c.id)));
   const owned=new Set(roster?.characters.map(c=>String(c.id)));
-  const choices=forOptimization?AccountRoster.optimizationCatalog():AccountRoster.catalog().filter(c=>!forDiscard||owned.has(c.id));
+  const choices=forOptimization||forLoadout?AccountRoster.optimizationCatalog():AccountRoster.catalog().filter(c=>!forDiscard||owned.has(c.id));
   const portraits=globalThis.HSRRosterPortraits;
   const searchText=text=>text.normalize('NFKC').toLowerCase().replace(/[\s·•・‧∙.．★☆]/g,'');
-  const prompt=forOptimization?'勾选本次要配装的角色':forDiscard?'用勾选的角色判断背包遗器，已装备的低分件待复核。':'勾选已有的五星角色';
+  const prompt=forLoadout?'勾选角色，先勾选优先配装的角色':forOptimization?'勾选本次要配装的角色':forDiscard?'用勾选的角色判断背包遗器，已装备的低分件待复核。':'勾选已有的五星角色';
   const avatar=id=>{
    const position=portraits?.positions[id.replace(/b1$/,'')];
    return position?`<span class="roster-avatar" aria-hidden="true" style="background-size:${portraits.size};background-position:${position}"></span>`:'';
   };
-  dialog(forOptimization?'选择评分角色':forDiscard?'弃置角色':'账号角色',`<form id="rosterForm"><div class="roster-heading"><strong>${prompt}</strong><span id="rosterPicked" aria-live="polite"></span></div>
+  dialog(forLoadout?'选择配队角色':forOptimization?'选择评分角色':forDiscard?'弃置角色':'账号角色',`<form id="rosterForm"><div class="roster-heading"><strong>${prompt}</strong><span id="rosterPicked" aria-live="polite"></span></div>
    <input id="rosterSearch" type="search" placeholder="搜索角色" aria-label="搜索角色">
-   ${kind!=='account'?'<div class="roster-quick-actions"><button type="button" id="clearDiscard">清空</button></div>':''}
+   ${kind!=='account'?'<div class="roster-quick-actions"><button type="button" id="clearDiscard">清空</button>'+(forLoadout?'<button type="button" id="loadoutImportBtn">导入配队名单</button><input type="file" id="loadoutFile" accept=".json" hidden>':'')+'</div>':''}
    <div class="roster-list">${choices.map(c=>`<label class="roster-person roster-option" data-name="${esc(searchText(c.name))}"><input type="checkbox" value="${esc(c.id)}"${selected.has(c.id)?' checked':''}>${avatar(c.id)}<span><strong>${esc(c.name)}</strong></span></label>`).join('')}</div>
    <p id="rosterNoResults" class="roster-empty" hidden>没有匹配的角色</p>
    <div class="roster-footer"><span id="rosterSaveError" role="status"></span><button id="saveRosterBtn" class="primary" type="submit">保存选择</button></div></form>`);
   const form=$('rosterForm'),options=[...form.querySelectorAll('.roster-option')],inputs=[...form.querySelectorAll('input[type=checkbox]')];
-  const selectedIds=()=>inputs.filter(input=>input.checked).map(input=>input.value);
+  const selectedIds=()=>forLoadout?[...selected]:inputs.filter(input=>input.checked).map(input=>input.value);
   const updateCount=()=>{
    const size=selectedIds().length;
    $('rosterPicked').textContent='已选 '+size+' 位';
-   if(kind!=='account')$('saveRosterBtn').disabled=!size||busy;
+   if(kind!=='account')$('saveRosterBtn').disabled=!size||busy||(forLoadout&&size>12);
   };
-  form.addEventListener('change',updateCount);
+  form.addEventListener('change',event=>{
+   if(forLoadout&&event.target.type==='checkbox'){
+    if(event.target.checked)selected.add(event.target.value);
+    else selected.delete(event.target.value);
+   }
+   updateCount();
+  });
   if(kind!=='account'){
    $('clearDiscard').onclick=()=>{
     for(const input of inputs)input.checked=false;
+    selected.clear();
     updateCount();
+   };
+  }
+  if(forLoadout){
+   $('loadoutImportBtn').onclick=()=>$('loadoutFile').click();
+   $('loadoutFile').onchange=async event=>{
+    const file=event.target.files[0];
+    if(!file)return;
+    const error=$('rosterSaveError');
+    try{
+     if(file.size>16000)throw Error('配队名单文件太大。');
+     const {ids}=JSON.parse(await file.text());
+     if(!Array.isArray(ids)||!ids.length||ids.length>12||new Set(ids.map(id=>String(id).replace(/b1$/,''))).size!==ids.length||ids.some(id=>!inputs.some(input=>input.value===id)))throw Error('配队名单应包含 1 至 12 位可评分角色。');
+     selected.clear();
+     for(const id of ids)selected.add(id);
+     for(const input of inputs)input.checked=selected.has(input.value);
+     error.textContent='';updateCount();
+    }catch(e){error.textContent=e.message;}
+    finally{event.target.value='';}
    };
   }
   $('rosterSearch').addEventListener('input',()=>{
@@ -2079,7 +2260,9 @@ globalThis.LiveFlow=(()=>{
    if(kind!=='account'&&!ids.length)return;
    busy=true;save.disabled=true;error.textContent='';controls();
    try{
-    if(forOptimization){
+    if(forLoadout){
+     loadoutIds=(await api('loadout/roster',{ids})).ids;
+    }else if(forOptimization){
      optimizationIds=(await api('roster/optimization',{ids})).ids;
     }else{
      rosterSelection=await api(forDiscard?'roster/discard':'roster',{ids});
@@ -2094,7 +2277,7 @@ globalThis.LiveFlow=(()=>{
      await analyze();
      message(result?'已按新选择重新评分。':'请重新勾选弃置角色。',result?'评分完成':'角色已保存');
     }
-    else if(canScore())message(forOptimization?'评分角色已保存。':forDiscard?'弃置角色已保存。':'五星名单已保存，点击“读取背包”。','角色已保存');
+    else if(canScore())message(forLoadout?'配队角色已保存。':forOptimization?'评分角色已保存。':forDiscard?'弃置角色已保存。':'五星名单已保存，点击“读取背包”。','角色已保存');
     else message('已清空角色选择。','准备就绪');
    }catch(e){
     if($('dialog').open)error.textContent=e.message;
@@ -2106,7 +2289,9 @@ globalThis.LiveFlow=(()=>{
  function rules(){dialog('设置','<div class="settings"><p>自动筛选强化使用单独手选的评分角色名单。</p><p>风套速度鞋、副速度 ≥10 及仍可达到副速度 10 的未满级胚子受通用高速保护。</p><p>未满级看平均满级潜力，+15 看当前分，低于 80 标记弃置。</p><p class="dialog-note">低分锁定件先解锁再标记。单独勾选弃置角色后，已装备的低分件待复核。每个强化节点重新评分，只消耗四星及以下遗器和经验材料。</p></div>');}
  $('universalWarningBtn').onclick=()=>{const rows=(result?.rows||[]).filter(r=>r.universalProtection);dialog('通用高速保护',`<p class="dialog-note">这些风套不会因角色低分被标记。未满级高速胚子保留待复核；已有弃置标记的请在分解前手动取消。</p><div class="table-wrap"><table><thead><tr><th>遗器</th><th>等级</th><th>原因</th><th>弃置状态</th></tr></thead><tbody>${rows.map(r=>'<tr><td>'+esc(r.setName)+' · '+esc(E.PARTS[r.part])+'</td><td>+'+r.enhance+'</td><td>'+esc(r.universalProtection.reason)+'</td><td>'+(r.discarded?'已弃置，请先取消':'未弃置')+'</td></tr>').join('')}</tbody></table></div>`);};
  $('rosterBtn').onclick=()=>showRoster();
- $('rosterSummaryBtn').onclick=()=>showRoster(isOptimizationMode()?'optimize':isDiscardMode()&&roster?'discard':'account');
+ $('rosterSummaryBtn').onclick=()=>showRoster(isLoadoutMode()?'loadout':isOptimizationMode()?'optimize':isDiscardMode()&&roster?'discard':'account');
+ $('loadoutBaselineBtn').onclick=showLoadoutBaseline;
+ $('loadoutReportBtn').onclick=showLoadoutReport;
  async function changeMode(){
   controls();
   if(!imported)return;
@@ -2118,7 +2303,7 @@ globalThis.LiveFlow=(()=>{
   }catch(e){message(e.message,'评分失败');}
  }
  $('mode').onchange=changeMode;
- for(const [id,value]of [['discardModeBtn','discard'],['upgradeModeBtn','upgrade'],['optimizeModeBtn','optimize']])$(id).onclick=()=>{
+ for(const [id,value]of [['discardModeBtn','discard'],['upgradeModeBtn','upgrade'],['optimizeModeBtn','optimize'],['loadoutModeBtn','loadout']])$(id).onclick=()=>{
   if($('mode').value===value)return;
   $('mode').value=value;
   return changeMode();
@@ -2145,7 +2330,7 @@ globalThis.LiveFlow=(()=>{
  if(globalThis.LOCAL_CONFIG)(async()=>{
   try{
    const s=await api('marker/status');
-   if(['running','starting','awaitingScore'].includes(s.state)&&!running){if(s.optimize)$('mode').value='optimize';else if(s.upgrade||s.kind==='upgrade')$('mode').value='upgrade';drawMarker(s);watch();return;}
+   if(['running','starting','awaitingScore'].includes(s.state)&&!running){if(s.loadout)$('mode').value='loadout';else if(s.optimize)$('mode').value='optimize';else if(s.upgrade||s.kind==='upgrade')$('mode').value='upgrade';drawMarker(s);watch();return;}
    const saved=await api('capture/latest');
    if(saved.data&&!imported&&!busy&&!running){
     imported=E.parse(saved.data);

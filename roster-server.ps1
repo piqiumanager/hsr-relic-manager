@@ -12,8 +12,8 @@
     }
     catch{return @{state='invalid';complete=$false;characters=@();message=$_.Exception.Message}}
 }
-function Get-OptimizationRoster {
-    $file=Join-Path $dataBase 'optimization-roster.json'
+function Get-SavedRoleIds([string]$Name) {
+    $file=Join-Path $dataBase $Name
     if(Test-Path -LiteralPath $file){
         try{
             $saved=ConvertFrom-Json ([IO.File]::ReadAllText($file,$utf8))
@@ -22,6 +22,8 @@ function Get-OptimizationRoster {
     }
     return @{ids=@()}
 }
+function Get-OptimizationRoster {Get-SavedRoleIds 'optimization-roster.json'}
+function Get-LoadoutRoster {Get-SavedRoleIds 'loadout-roster.json'}
 function Get-OptimizationCharacters($Ids,$Data){
     if($Ids-isnot[Array]-or$Ids.Count-lt 1-or$Ids.Count-gt 200){throw '请先勾选并保存至少一位评分角色。'}
     $seen=[System.Collections.Generic.HashSet[string]]::new()
@@ -33,15 +35,24 @@ function Get-OptimizationCharacters($Ids,$Data){
         @{id=$id;name=$profile.Value.name}
     }
 }
-function Save-OptimizationRoster($Body){
+function Save-ScoringRoster($Ids,[string]$Name){
     Assert-MarkerIdle
     $data=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $base 'source/data.json'),$utf8))
-    $characters=@(Get-OptimizationCharacters $Body.ids $data)
+    $characters=@(Get-OptimizationCharacters $Ids $data)
     $selected=@{ids=@($characters | ForEach-Object {$_.id})}
-    $path=Join-Path $dataBase 'optimization-roster.json'
+    $path=Join-Path $dataBase $Name
     [IO.File]::WriteAllText($path+'.tmp',(Json $selected),$utf8)
     Move-Item -LiteralPath ($path+'.tmp') -Destination $path -Force
     return $selected
+}
+function Save-OptimizationRoster($Body){Save-ScoringRoster $Body.ids 'optimization-roster.json'}
+function Save-LoadoutRoster($Body){
+    $seen=[System.Collections.Generic.HashSet[string]]::new()
+    if($Body.ids-isnot[Array]-or$Body.ids.Count-lt 1-or$Body.ids.Count-gt 12){throw '请选择 1 至 12 位配队角色。'}
+    foreach($id in $Body.ids){
+        if($id-isnot[string]-or-not$seen.Add(($id-replace 'b1$',''))){throw '同一角色只能选择一个形态。'}
+    }
+    Save-ScoringRoster $Body.ids 'loadout-roster.json'
 }
 function Write-AccountRoster($Record){
     $path=Join-Path $dataBase 'account-roster.json'

@@ -4,13 +4,17 @@
     foreach($key in @('current','average','best')){if($null-eq$Body.settings.$key-or[double]$Body.settings.$key-lt 0-or[double]$Body.settings.$key-gt 100){throw '评分门槛无效。'}}
     $Body.settings.current=80;$Body.settings.average=80;$Body.settings.best=0
     $inventoryOnly=$Body.previewOnly-eq$true
-    $optimize=$Body.optimize-eq$true-and-not$inventoryOnly
+    $loadout=$Body.loadout-eq$true-and-not$inventoryOnly
+    $optimize=($Body.optimize-eq$true-or$loadout)-and-not$inventoryOnly
     $upgrading=($Body.upgrade-eq$true-or$optimize)-and-not$inventoryOnly
     $characters=@()
     $scopedDiscard=$false
     if(-not$inventoryOnly){
         $data=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $base 'source/data.json'),$utf8))
-        if($optimize){
+        if($loadout){
+            $reference=Get-LoadoutBaseline
+            $characters=$reference.baseline.characters
+        }elseif($optimize){
             $characters=@(Get-OptimizationCharacters (Get-OptimizationRoster).ids $data)
         }else{
             $roster=Get-AccountRoster
@@ -21,7 +25,7 @@
                 $scopedDiscard=$true
             }
         }
-        $uid = [string]$script:liveBag.uid
+        $uid = if($loadout){$reference.uid}else{[string]$script:liveBag.uid}
         if ($uid -notmatch '^\d{8,10}$') { $uid = (Get-SavedCapture).uid }
         if (-not $uid) { throw '请先点击「快速读取背包」，保存当前账号的背包。' }
         $session = Get-OpenLiveGameSession
@@ -32,6 +36,7 @@
     if(-not$inventoryOnly){
         $profile.allowEquippedDiscard=-not($scopedDiscard-or$optimize)
         $profile.optimize=$optimize
+        $profile.loadout=$loadout
         $profile.accountUid=$uid
         $profile.gameSession=$session
         $profile.rosterDigest=Get-RosterDigest '' $characters
@@ -40,12 +45,13 @@
     $dir=Join-Path (Join-Path $dataBase 'marker-runs') $id;[IO.Directory]::CreateDirectory($dir)|Out-Null
     $file=Join-Path $dir 'plan.json'
     [IO.File]::WriteAllText($file,(Json $profile),$utf8)
+    if($loadout){[IO.File]::WriteAllText((Join-Path $dir 'loadout.json'),(Json $reference.baseline),$utf8)}
     $args='-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "'+(Join-Path $base 'live.ps1')+'" -JobDirectory "'+$dir+'" -PlanPath "'+$file+'" -DataRoot "'+$dataBase+'"'
     if($inventoryOnly){$args+=' -PreviewOnly'};if($upgrading){$args+=' -Upgrade'}
     $p=Start-GameWorker $args
     if($inventoryOnly){$script:liveBag=$null}
     else{$script:liveBag=@{session=$session;uid=$uid}}
-    $script:markerJob=@{id=$id;directory=$dir;process=$p;started=Get-Date;kind='live';inventoryOnly=$inventoryOnly;allowUnlockLowPotential=$profile.allowUnlockLowPotential;allowEquippedDiscard=$profile.allowEquippedDiscard;upgrade=$profile.upgrade}
+    $script:markerJob=@{id=$id;directory=$dir;process=$p;started=Get-Date;kind='live';inventoryOnly=$inventoryOnly;allowUnlockLowPotential=$profile.allowUnlockLowPotential;allowEquippedDiscard=$profile.allowEquippedDiscard;upgrade=$profile.upgrade;loadout=$loadout}
     return @{kind='live';state='starting';jobId=$id;inventoryOnly=$inventoryOnly}
 }
 function Accept-LiveDecision($Decision){
@@ -55,6 +61,44 @@ function Accept-LiveDecision($Decision){
     $answer=Join-Path $script:markerJob.directory ('decision-'+$request.requestId+'.json')
     if(-not(Test-Path -LiteralPath $answer)){[IO.File]::WriteAllText($answer+'.tmp',(Json $Decision),$utf8);Move-Item -LiteralPath ($answer+'.tmp') -Destination $answer -Force}
     return @{state='accepted'}
+}
+function Get-LoadoutBaseline {
+    $catalog=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $base 'source/data.json'),$utf8))
+    $selected=@(Get-OptimizationCharacters (Get-LoadoutRoster).ids $catalog)
+    $saved=Get-SavedCapture -ReliquaryOnly
+    if(-not$saved.uid){throw '请先用「快速读取背包」记录角色的穿戴。'}
+    $archive=ConvertFrom-Json $saved.raw
+    $owners=@($selected | ForEach-Object {$_.id-replace 'b1$',''})
+    $characters=@(foreach($id in $owners){
+        $character=$archive.characters | Where-Object {[string]$_.id-ceq$id} | Select-Object -First 1
+        if(-not$character){throw ('背包未收录所选角色 '+$catalog.charNames.PSObject.Properties[$id].Value.name+'，请读取当前账号。')}
+        $profileId=if($character.ability_version-gt 0-and$catalog.profiles.PSObject.Properties[$id+'b1']){$id+'b1'}else{$id}
+        Get-OptimizationCharacters @($profileId) $catalog
+    })
+    $relics=@($archive.relics | Where-Object {[string]$_.location -cin $owners})
+    if(-not$relics.Count){throw '背包中没有所选角色的穿戴记录。'}
+    return @{uid=$saved.uid;baseline=@{capturedAt=$saved.capturedAt;characters=$characters;relics=$relics}}
+}
+function Get-LoadoutRun {
+    $dir=if($script:markerJob.loadout-eq$true){$script:markerJob.directory}else{
+        Get-ChildItem -LiteralPath (Join-Path $dataBase 'marker-runs') -Directory -Filter 'live-*' -ErrorAction SilentlyContinue |
+            Sort-Object Name -Descending |
+            Where-Object {Test-Path -LiteralPath (Join-Path $_.FullName 'loadout.json')} |
+            Select-Object -First 1 -ExpandProperty FullName
+    }
+    if(-not$dir){return @{state='empty';enhanced=@()}}
+    $baseline=ConvertFrom-Json (Read-LiveFile (Join-Path $dir 'loadout.json'))
+    $statusPath=Join-Path $dir 'status.json'
+    $status=if(Test-Path -LiteralPath $statusPath){ConvertFrom-Json (Read-LiveFile $statusPath)}
+    $log=Join-Path $dir 'enhancements.jsonl'
+    $enhanced=@(if(Test-Path -LiteralPath $log){
+        foreach($line in (Read-LiveFile $log)-split '\r?\n'){
+            if(-not$line.Trim()){continue}
+            $entry=ConvertFrom-Json $line
+            if($entry.to-eq 15-and$entry.action-ceq'keep'){$entry.observation}
+        }
+    })
+    return @{baseline=$baseline;state=[string]$status.state;enhanced=$enhanced}
 }
 function Get-LiveSnapshot {
     if(-not$script:markerJob-or$script:markerJob.kind-ne'live'){throw '没有现场读取记录。'}

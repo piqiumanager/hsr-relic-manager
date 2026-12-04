@@ -118,6 +118,7 @@ function Ask-LiveScore($Observation,[string]$Intent='score'){
     Check-Stop
     $request=@{requestId=[Guid]::NewGuid().ToString('N');relicId=$Observation._uid;observation=$Observation;characters=@($plan.characters);requireOwned=($plan.requireOwned-eq$true);inventoryOnly=($plan.inventoryOnly-eq$true);intent=$Intent;pass=$state.passes;upgrade=($plan.upgrade-eq$true-and-not$PreviewOnly)}
     if($plan.optimize-eq$true){$request.optimize=$true}
+    if($plan.loadout-eq$true){$request.loadout=$true}
     $request.allowEquippedDiscard=($plan.allowEquippedDiscard-eq$true-and-not$PreviewOnly)
     $script:state.request=$request;[IO.File]::WriteAllText((Join-Path $JobDirectory 'request.json'),(ConvertTo-Json $request -Depth 20 -Compress),$utf8)
     if($plan.inventoryOnly-eq$true){
@@ -247,7 +248,7 @@ function Upgrade-LiveRelic($Initial,[int]$RecordIndex){
     for($step=0;$step-lt 6;$step++){
       Check-Stop
       if($answer.action-eq'markDiscard'){$script:state.matched++;$script:state.lastDecision=$answer.reason;Mark-LiveRelic $answer.observation $answer.observation $answer.raw;$script:records[$RecordIndex]=$answer.raw;Save-Snapshot;return}
-      if($answer.action-eq'keep'-and($answer.observation.level-eq 15-or(Test-LiveUniversalSpeedProtection $answer.observation))){$script:state.kept++;return}
+      if($answer.action-eq'keep'-and($answer.observation.level-eq 15-or$plan.loadout-eq$true-or(Test-LiveUniversalSpeedProtection $answer.observation))){$script:state.kept++;return}
       if($answer.action-ne'enhance'-or$answer.verified-ne$true){throw ('强化后未得到可执行评分：'+$answer.reason)}
       $expected=$answer.observation;$target=[int]$answer.targetLevel
       if(-not(Check-Inventory)){throw '强化前已离开背包。'}
@@ -351,6 +352,7 @@ try{
     $plan=ConvertFrom-Json ([IO.File]::ReadAllText($PlanPath,$utf8))
     if(($plan.upgrade-eq$true)-ne[bool]$Upgrade){throw '强化任务参数不一致。'}
     if($plan.optimize-eq$true){$state.optimize=$true}
+    if($plan.loadout-eq$true){$state.loadout=$true}
     Add-Type -AssemblyName System.Drawing;Add-Type -AssemblyName System.Windows.Forms
     Add-Type -Path (Join-Path $base 'marker-native.cs') -ReferencedAssemblies System.Drawing,System.Windows.Forms
     . (Join-Path $base 'marker-core.ps1');. (Join-Path $base 'layout-1080.ps1');. (Join-Path $base 'upgrade-core.ps1');. (Join-Path $base 'enhancement-actions.ps1');. (Join-Path $base 'roster-core.ps1');. (Join-Path $base 'roster-menu.ps1');. (Join-Path $base 'roster-navigation.ps1')

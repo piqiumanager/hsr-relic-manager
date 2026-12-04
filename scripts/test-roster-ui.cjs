@@ -17,6 +17,8 @@ fs.mkdirSync(screenshots,{recursive:true});
   });
   const data=JSON.parse(fs.readFileSync(path.join(root,'source/data.json'),'utf8'));
   let mode='idle',bag,stored=null,captureState='complete',captureStops=0,failStarting=false,savedBag=false;
+  let loadoutRoster;
+  const wearing={capturedAt:'2026-12-01T00:00:00.000Z',characters:[{id:'1511',name:'星神★阿哈'}],relics:[{_uid:'template',rarity:5,location:'1511',set_id:'133',slot:'Head',mainstat:'HP',substats:[{key:'SPD',value:2},{key:'DEF',value:19},{key:'CRIT Rate',value:2.9}],level:0,lock:false,discard:false}]};
   await page.route('**/api/**',async route=>{
    const endpoint=new URL(route.request().url()).pathname,body=()=>route.request().postDataJSON(),reply=json=>route.fulfill({json});
    if(endpoint==='/api/appearance')return route.continue();
@@ -42,6 +44,9 @@ fs.mkdirSync(screenshots,{recursive:true});
     assert.deepEqual(ids.sort(),['1217b1','1301','1511']);
     return reply({ids});
    }
+   if(endpoint==='/api/loadout/roster'){loadoutRoster=body();return reply(loadoutRoster);}
+   if(endpoint==='/api/loadout/baseline')return reply(wearing);
+   if(endpoint==='/api/loadout/run')return reply({baseline:wearing,enhanced:[],state:'complete'});
    if(endpoint==='/api/live/start'){
     const request=body();
     assert.equal(request.settings.scope,'owned');
@@ -175,6 +180,24 @@ fs.mkdirSync(screenshots,{recursive:true});
   await page.waitForFunction(()=>RelicDesk.result?.profileCount===3);
   await page.locator('#rosterSummaryBtn').click();
   assert.equal(await page.locator('#rosterForm input:checked').count(),3);
+  await page.locator('#closeDialog').click();
+  await page.locator('#loadoutModeBtn').click();
+  await page.locator('#rosterSummaryBtn').click();
+  await page.locator('#loadoutFile').setInputFiles({name:'team.json',mimeType:'application/json',buffer:Buffer.from('{"ids":["1511","1506"]}')});
+  await page.waitForFunction(()=>document.getElementById('rosterPicked').textContent==='已选 2 位');
+  await page.locator('#saveRosterBtn').click();
+  await page.waitForFunction(()=>!document.getElementById('loadoutBaselineBtn').disabled);
+  assert.deepEqual(loadoutRoster.ids,['1511','1506']);
+  await page.locator('#loadoutBaselineBtn').click();
+  await page.waitForFunction(()=>document.getElementById('dialogTitle').textContent==='穿戴记录');
+  assert.match(await page.locator('#dialogBody').innerText(),/记录 1 件/);
+  await page.locator('#closeDialog').click();
+  await page.locator('#markBtn').click();
+  await page.waitForFunction(()=>document.getElementById('phase').textContent==='已完成'&&!document.getElementById('markBtn').disabled);
+  assert.ok(calls.some(x=>x.loadout&&x.upgrade));
+  await page.locator('#loadoutReportBtn').click();
+  await page.waitForFunction(()=>document.getElementById('dialogTitle').textContent.includes('新 +15'));
+  assert.match(await page.locator('#dialogBody').innerText(),/可替换 0 件/);
   assert.deepEqual(errors,[]);
   console.log('Manual roster and optimization UI passed: full supported catalog, exact mixed selection, persistence, and selected-only scoring. Game input: 0.');
  }finally{await browser.close();}

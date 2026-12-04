@@ -90,4 +90,20 @@ Assert (((Get-OptimizationRoster).ids-join',')-ceq'1511,1217b1,1301'-and(Get-Acc
 Start-LiveWorker $start | Out-Null
 $plan=ConvertFrom-Json (Read-LiveFile (Join-Path $markerJob.directory 'plan.json'))
 Assert ($plan.optimize-and$plan.upgrade-and-not$plan.allowEquippedDiscard-and($plan.characters.id-join',')-ceq'1511,1217b1,1301') 'The actual worker uses only saved profiles and applies equipped protection'
+$start.loadout=$true
+Bad {Start-LiveWorker $start} 'A missing loadout roster cannot start a worker'
+Bad {Save-LoadoutRoster @{ids=@('1217','1217b1')}} 'The same wearer cannot be listed twice'
+Save-LoadoutRoster @{ids=@('1511','1217')} | Out-Null
+$bag=@{source='reliquary_archiver';metadata=@{uid='900000001'};characters=@(@{id='1511';ability_version=0},@{id='1217';ability_version=1});relics=@(@{rarity=5;location='1511'},@{rarity=5;location='1217'},@{rarity=5;location='1301'})}
+Write-LiveFile $archive (Json $bag)
+$reference=Get-LoadoutBaseline
+Assert ($reference.baseline.relics.Count-eq 2-and($reference.baseline.characters.id-join',')-eq'1511,1217b1') 'Reliable owned items and actual character forms are recorded'
+Start-LiveWorker $start | Out-Null
+$plan=ConvertFrom-Json (Read-LiveFile (Join-Path $markerJob.directory 'plan.json'))
+Assert ($plan.loadout-and$plan.upgrade-and$plan.optimize-and-not$plan.allowEquippedDiscard) 'Loadout jobs freeze the baseline and protect equipped gear'
+$log=Join-Path $markerJob.directory 'enhancements.jsonl'
+$lines=@((Json @{to=12;action='enhance';observation=@{level=12}}),(Json @{to=15;action='markDiscard';observation=@{level=15}}),(Json @{to=15;action='keep';observation=@{level=15;test='new'}}))
+Write-LiveFile $log ($lines-join"`n")
+$report=Get-LoadoutRun
+Assert ($report.baseline.relics.Count-eq 2-and$report.enhanced.Count-eq 1-and$report.enhanced[0].test-eq'new') 'Only a confirmed keep after a new +15 appears in the report'
 Write-Output ('Manual roster persistence and game preview gate passed: '+$checks+' checks; no native game input.')
