@@ -42,6 +42,25 @@ $job=Start-LiveWorker $start
 $plan=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $markerJob.directory 'plan.json'),$utf8))
 Assert ($plan.rosterDigest-ceq$record.digest-and$plan.settings.scope-eq'owned'-and$plan.characters.Count-eq 2-and$plan.upgrade) 'Scoring and enhancement use the saved choices'
 Assert ($plan.gameSession-ceq'123:456:789'-and$plan.accountUid-ceq'900000001') 'Execution stays bound to the game window and optional UID read from the bag'
+$focused=Save-DiscardRoster @{ids=@('1003')}
+Assert ($focused.characters.Count-eq 2-and(Get-AccountRoster).discardIds[0]-ceq'1003') 'Discard selection persists separately from the account'
+Bad {Save-DiscardRoster @{ids=@('1506')}} 'A character outside the account cannot be selected for discard'
+Bad {Save-DiscardRoster @{ids=@()}} 'An empty explicit selection cannot broaden cleanup'
+Bad {Save-DiscardRoster @{ids=@('1003','1003')}} 'The discard selection rejects duplicates'
+$start.upgrade=$false
+Start-LiveWorker $start | Out-Null
+$plan=ConvertFrom-Json (Read-LiveFile (Join-Path $markerJob.directory 'plan.json'))
+Assert ($plan.characters.Count-eq 1-and$plan.characters[0].id-ceq'1003'-and$plan.rosterDigest-ceq(Get-RosterDigest '' $plan.characters)) 'The worker is bound to the selected discard characters'
+Assert ($plan.allowEquippedDiscard-eq$false-and$markerJob.allowEquippedDiscard-eq$false) 'Scoped discard protects all equipped relics in the worker and decision API'
+$start.upgrade=$true
+Start-LiveWorker $start | Out-Null
+$plan=ConvertFrom-Json (Read-LiveFile (Join-Path $markerJob.directory 'plan.json'))
+Assert ($plan.characters.Count-eq 2-and$plan.rosterDigest-ceq$record.digest) 'Enhancement uses the account roster independently'
+Save-ManualRoster @{ids=@('1303')} | Out-Null
+$start.upgrade=$false
+Bad {Start-LiveWorker $start} 'Removing all chosen discard roles blocks the next discard run'
+Save-ManualRoster @{ids=@('1003','1303')} | Out-Null
+Save-DiscardRoster @{ids=@('1003')} | Out-Null
 $script:mockStatus=@{state='failed';requiresBagRead=$true}
 Assert (-not(ConvertFrom-Json (Get-LiveSnapshot)).ready) 'Different game sessions invalidate the preview'
 $dir=Join-Path $dataBase 'captures'

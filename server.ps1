@@ -398,6 +398,8 @@ try {
                     Send-Response $stream 200 (Json (Get-AccountRoster))
                 } elseif ($route -eq '/api/roster' -and $method -eq 'POST') {
                     try{Send-Response $stream 200 (Json (Save-ManualRoster (ConvertFrom-Json $request.body)))}catch{Send-Response $stream 400 (Json @{error=$_.Exception.Message})}
+                } elseif ($route -eq '/api/roster/discard' -and $method -eq 'POST') {
+                    try{Send-Response $stream 200 (Json (Save-DiscardRoster (ConvertFrom-Json $request.body)))}catch{Send-Response $stream 400 (Json @{error=$_.Exception.Message})}
                 } elseif ($route -eq '/api/appearance' -and $method -eq 'GET') {
                     Send-Response $stream 200 (Json (Get-Appearance))
                 } elseif ($route -eq '/api/appearance' -and $method -eq 'POST') {
@@ -432,7 +434,7 @@ try {
                     if($script:markerJob){[IO.File]::WriteAllText((Join-Path $script:markerJob.directory 'stop'),'stop',$utf8)}
                     Send-Response $stream 200 (Json @{state='stopping';message='已请求停止，脚本会在下一次输入前停下。'})
                 } elseif ($route -eq '/api/health' -and $method -eq 'GET') {
-                    Send-Response $stream 200 (Json @{state='ok';version='1.6.8';capture='Reliquary v0.20.0';scoring='Fribbels';marker='Chinese Windows OCR'})
+                    Send-Response $stream 200 (Json @{state='ok';version='1.6.9';capture='Reliquary v0.20.0';scoring='Fribbels';marker='Chinese Windows OCR'})
                 } elseif ($route -eq '/api/exit' -and $method -eq 'POST') {
                     Send-Response $stream 200 (Json @{state='closing'})
                     if($script:markerJob){[IO.File]::WriteAllText((Join-Path $script:markerJob.directory 'stop'),'stop',$utf8)}

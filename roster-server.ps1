@@ -12,6 +12,30 @@
     }
     catch{return @{state='invalid';complete=$false;characters=@();message=$_.Exception.Message}}
 }
+function Write-AccountRoster($Record){
+    $path=Join-Path $dataBase 'account-roster.json'
+    [IO.File]::WriteAllText($path+'.tmp',(Json $Record),$utf8)
+    Move-Item -LiteralPath ($path+'.tmp') -Destination $path -Force
+    return $Record
+}
+function Get-DiscardCharacters($Ids,$Roster){
+    if($Ids-isnot[Array]-or$Ids.Count-lt 1-or$Ids.Count-gt @($Roster.characters).Count){throw '请至少勾选一位弃置角色。'}
+    $seen=[System.Collections.Generic.HashSet[string]]::new()
+    foreach($id in $Ids){
+        if($id-isnot[string]-or$id-notmatch'^\d+$'-or-not$seen.Add($id)){throw '弃置角色名单无效。'}
+        $character=$Roster.characters | Where-Object {$_.id-ceq$id}
+        if(-not$character){throw '只能从账号已勾选的五星角色中选择弃置角色。'}
+        $character
+    }
+}
+function Save-DiscardRoster($Body){
+    Assert-MarkerIdle
+    $record=Get-AccountRoster
+    if($record.state-ne'complete'){throw '请先保存账号角色。'}
+    $characters=@(Get-DiscardCharacters $Body.ids $record)
+    $record | Add-Member -NotePropertyName discardIds -NotePropertyValue @($characters | ForEach-Object {[string]$_.id}) -Force
+    return Write-AccountRoster $record
+}
 function Save-ManualRoster($Body){
     Assert-MarkerIdle
     if($Body.ids-isnot[Array]-or$Body.ids.Count-gt 200){throw '角色勾选数据无效。'}
@@ -29,8 +53,10 @@ function Save-ManualRoster($Body){
         $saved.digest=Get-RosterDigest '' $characters
         Assert-AccountRoster $saved $data|Out-Null
     }
-    $path=Join-Path $dataBase 'account-roster.json'
-    [IO.File]::WriteAllText($path+'.tmp',(Json $saved),$utf8)
-    Move-Item -LiteralPath ($path+'.tmp') -Destination $path -Force
-    return $saved
+    $old=Get-AccountRoster
+    if($old.PSObject.Properties['discardIds']){
+        $available=@($characters | ForEach-Object {[string]$_.id})
+        $saved.discardIds=@($old.discardIds | Where-Object {$_ -cin $available})
+    }
+    return Write-AccountRoster $saved
 }

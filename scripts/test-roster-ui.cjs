@@ -31,6 +31,12 @@ fs.mkdirSync(screenshots,{recursive:true});
     stored={source:'manual',state:ids.length?'complete':'empty',complete:!!ids.length,characters:ids.map(id=>({id,name:data.charNames[id].name})),digest:'fixture'};
     return reply(stored);
    }
+   if(endpoint==='/api/roster/discard'){
+    const ids=body().ids;
+    assert.ok(ids.every(id=>stored.characters.some(character=>character.id===id)));
+    stored={...stored,discardIds:ids};
+    return reply(stored);
+   }
    if(endpoint==='/api/live/start'){
     const request=body();
     assert.equal(request.settings.scope,'owned');
@@ -111,8 +117,33 @@ fs.mkdirSync(screenshots,{recursive:true});
   assert.ok(calls.some(x=>x.upgrade===true&&x.previewOnly===false));
   assert.equal(calls.filter(x=>x.capture).length,3,'Reopening with a saved export does not launch Reliquary again');
   await page.locator('#rosterBtn').click();
-  await page.locator('#rosterForm input[value="1003"]').uncheck();
-  await page.locator('#rosterForm input[value="1303"]').uncheck();
+  await page.locator('#rosterForm input[value="1511"]').check();
+  await page.locator('#rosterForm input[value="1506"]').check();
+  await page.locator('#saveRosterBtn').click();
+  await page.waitForFunction(()=>RelicDesk.roster?.characters.length===4&&!document.getElementById('discardModeBtn').disabled);
+  await page.locator('#discardModeBtn').click();
+  await page.locator('#rosterSummaryBtn').click();
+  assert.equal(await page.locator('#dialogTitle').innerText(),'弃置角色');
+  assert.equal(await page.locator('#rosterForm input[type=checkbox]').count(),4);
+  await page.locator('#clearDiscard').click();
+  assert.equal(await page.locator('#saveRosterBtn').isDisabled(),true);
+  await page.locator('#pickElation').click();
+  assert.equal(await page.locator('#rosterForm input:checked').count(),2);
+  await page.locator('#rosterForm input[value="1506"]').uncheck();
+  await page.locator('#saveRosterBtn').click();
+  await page.waitForFunction(()=>RelicDesk.result?.profileCount===1);
+  assert.match(await page.locator('#rosterSummaryBtn').innerText(),/弃置角色 · 已选 1 位/);
+  assert.ok(await page.evaluate(()=>RelicDesk.result.rows.every(row=>row.scores.every(score=>score.id==='1511'))));
+  assert.equal(stored.characters.length,4);
+  await page.evaluate(roster=>localStorage.setItem('test-five-stars',JSON.stringify(roster)),stored);
+  mode='idle';
+  await page.reload();
+  await page.waitForFunction(()=>RelicDesk.result?.profileCount===1);
+  await page.locator('#upgradeModeBtn').click();
+  await page.waitForFunction(()=>RelicDesk.result?.profileCount===4);
+  await page.locator('#rosterBtn').click();
+  const checkedIds=await page.locator('#rosterForm input:checked').evaluateAll(inputs=>inputs.map(input=>input.value));
+  for(const id of checkedIds)await page.locator('#rosterForm input[value="'+id+'"]').uncheck();
   await page.locator('#saveRosterBtn').click();
   await page.waitForFunction(()=>RelicDesk.roster===null);
   assert.equal(await page.locator('#markBtn').isDisabled(),true);

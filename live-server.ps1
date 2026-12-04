@@ -3,13 +3,19 @@
     if($script:capture.state-eq'running'-and(Test-CaptureRunning $script:capture)){throw 'Reliquary 正在读取背包，请等待读取完成。'}
     foreach($key in @('current','average','best')){if($null-eq$Body.settings.$key-or[double]$Body.settings.$key-lt 0-or[double]$Body.settings.$key-gt 100){throw '评分门槛无效。'}}
     $Body.settings.current=80;$Body.settings.average=80;$Body.settings.best=0
-    $id='live-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'-'+[Guid]::NewGuid().ToString('N').Substring(0,8)
-    $dir=Join-Path (Join-Path $dataBase 'marker-runs') $id;[IO.Directory]::CreateDirectory($dir)|Out-Null
-    $file=Join-Path $dir 'plan.json';$roster=Get-AccountRoster
     $inventoryOnly=$Body.previewOnly-eq$true
+    $upgrading=$Body.upgrade-eq$true-and-not$inventoryOnly
+    $characters=@()
+    $scopedDiscard=$false
     if(-not$inventoryOnly){
+        $roster=Get-AccountRoster
         $data=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $base 'source/data.json'),$utf8))
         Assert-AccountRoster $roster $data|Out-Null
+        $characters=@($roster.characters)
+        if(-not$upgrading-and$roster.PSObject.Properties['discardIds']){
+            $characters=@(Get-DiscardCharacters $roster.discardIds $roster)
+            $scopedDiscard=$true
+        }
         $uid = [string]$script:liveBag.uid
         if ($uid -notmatch '^\d{8,10}$') { $uid = (Get-SavedCapture).uid }
         if (-not $uid) { throw '请先点击「快速读取背包」，保存当前账号的背包。' }
@@ -17,14 +23,16 @@
         if (-not $session) { throw '请打开一个星铁客户端并进入游戏后再开始。' }
     }
     $Body.settings.scope='owned'
-    $characters=if(-not$inventoryOnly){$roster.characters}
-    $profile=@{settings=$Body.settings;characters=@($characters|Where-Object{$_});requireOwned=(-not$inventoryOnly);inventoryOnly=$inventoryOnly;maxMarks=$ValidationMarks;unfinishedOnly=$false;averageThreshold=80;currentThreshold=80;allowUnlockLowPotential=(-not$inventoryOnly);upgrade=($Body.upgrade-eq$true-and-not$Body.previewOnly)}
+    $profile=@{settings=$Body.settings;characters=$characters;requireOwned=(-not$inventoryOnly);inventoryOnly=$inventoryOnly;maxMarks=$ValidationMarks;unfinishedOnly=$false;averageThreshold=80;currentThreshold=80;allowUnlockLowPotential=(-not$inventoryOnly);upgrade=$upgrading}
     if(-not$inventoryOnly){
-        $profile.allowEquippedDiscard=$true
+        $profile.allowEquippedDiscard=-not$scopedDiscard
         $profile.accountUid=$uid
         $profile.gameSession=$session
-        $profile.rosterDigest=$roster.digest
+        $profile.rosterDigest=Get-RosterDigest '' $characters
     }
+    $id='live-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'-'+[Guid]::NewGuid().ToString('N').Substring(0,8)
+    $dir=Join-Path (Join-Path $dataBase 'marker-runs') $id;[IO.Directory]::CreateDirectory($dir)|Out-Null
+    $file=Join-Path $dir 'plan.json'
     [IO.File]::WriteAllText($file,(Json $profile),$utf8)
     $args='-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "'+(Join-Path $base 'live.ps1')+'" -JobDirectory "'+$dir+'" -PlanPath "'+$file+'" -DataRoot "'+$dataBase+'"'
     if($Body.previewOnly){$args+=' -PreviewOnly'};if($Body.upgrade-eq$true-and-not$Body.previewOnly){$args+=' -Upgrade'}

@@ -12,11 +12,19 @@ globalThis.AccountRoster=(()=>{
   if(new Set(ids).size!==ids.length||ids.some(id=>!/^\d+$/.test(id)||HSRData.charNames[id]?.rarity!==5||!HSRData.profiles[id]))return null;
   return r;
  }
- function bind(imported,roster){
+ function discardCharacters(roster){
+  const characters=roster?.characters??[];
+  if(!Array.isArray(roster?.discardIds))return characters;
+  const selected=new Set(roster.discardIds);
+  return characters.filter(c=>selected.has(String(c.id)));
+ }
+ function bind(imported,roster,{discard=false}={}){
   const saved=valid(roster);
   if(!saved)throw Error('请先在“账号角色”勾选五星角色。');
-  return RelicEngine.parse({...imported.root,characters:saved.characters,metadata:{...imported.root.metadata,rosterDigest:saved.digest}});
+  const characters=discard?discardCharacters(saved):saved.characters;
+  const bound=RelicEngine.parse({...imported.root,characters,metadata:{...imported.root.metadata,rosterDigest:saved.digest}});
+  return {...bound,captureId:imported.captureId};
  }
- function settings(saved={}){return RelicEngine.cleanupSettings({...saved,scope:'owned',selected:[]},{includeEquipped:true});}
- return {catalog,valid,bind,settings};
+ function settings(saved={}, {protectEquipped=false}={}){return RelicEngine.cleanupSettings({...saved,scope:'owned',selected:[]},{includeEquipped:!protectEquipped});}
+ return {catalog,valid,discardCharacters,bind,settings};
 })();
