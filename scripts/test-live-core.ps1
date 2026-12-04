@@ -15,7 +15,13 @@ $req.observation.lock=$true;$lockedDecision=Verdict $observed;$lockedDecision.un
 Assert-LiveDecision $req $lockedDecision $true|Out-Null
 $bad=$false;try{Assert-LiveDecision $req $lockedDecision $false|Out-Null}catch{$bad=$true};if(-not$bad){throw 'Unlock accepted without worker policy authorization'}
 $req.observation.lock=$null;$bad=$false;try{Assert-LiveDecision $req $lockedDecision $true|Out-Null}catch{$bad=$true};if(-not$bad){throw 'Unknown lock may not be unlocked'};$req.observation.lock=$false
-$req.observation.level=15;$req.observation.mainstat_value=705;Assert-LiveDecision $req (Verdict $observed)|Out-Null
+$req.observation.level=15;$req.observation.mainstat_value=705
+foreach($locked in @($true,$false)){
+    $req.observation.lock=$locked;$v=Verdict $observed;$v.unlockFirst=$locked
+    $bad=$false;try{Assert-LiveDecision $req $v $true $false $true|Out-Null}catch{$bad=$_.Exception.Message-match'\+15'}
+    if(-not$bad){throw 'A low +15 was authorized for discard'}
+}
+$req.observation.lock=$false
 foreach($case in @(@{level=15;potential=80},@{level=12;potential=80},@{level=0;potential=80.1},@{level=-1;potential=1},@{level=3;potential=$null},@{level=3;potential=[double]::NaN})){$req.observation.level=$case.level;$v=Verdict $observed;$v.averagePotential=$case.potential;$v.currentScore=$case.potential;$bad=$false;try{Assert-LiveDecision $req $v|Out-Null}catch{$bad=$true};if(-not$bad){throw 'Invalid score/80-boundary discard authorized'}}
 $ambiguous=@($panel+@{text='防御力';y=315});$r=ConvertFrom-LivePanel $ambiguous $subs $data 336 -NumbersPending -MainLines @(@{text='生命值'});if($r.mainstat-ne'HP'){throw 'Dedicated main-label region did not isolate the main stat'}
 foreach($file in @('enhancement-actions.ps1','upgrade.ps1','server.ps1','live.ps1','live-core.ps1','live-server.ps1')){$t=$null;$e=$null;[Management.Automation.Language.Parser]::ParseFile((Join-Path $root $file),[ref]$t,[ref]$e)|Out-Null;if($e.Count){throw ($file+': '+$e[0].Message)}}

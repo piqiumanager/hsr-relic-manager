@@ -49,7 +49,7 @@ try{
           $previous=$signature;if($previousGrid){$previousGrid.Dispose()};$previousGrid=Crop $bitmap @{x=70;y=155;width=1250;height=755}
           $state.scanned++;$state.page=[int][Math]::Floor($i/45)+1
           $candidate=Find-MarkerMatch $plan.candidates $details.panel $details.subs ($layout.substats.y-$layout.panel.y)
-          if($candidate-and$pending[$candidate.key]-gt 0-and$signature-notmatch'已装备|装备中'){
+          if($candidate-and$candidate.enhance-lt 15-and$pending[$candidate.key]-gt 0-and$signature-notmatch'已装备|装备中'){
             $lock=Crop $bitmap $layout.unlockRect;$trash=Crop $bitmap $layout.discardRect
             try{
               if([RelicNative]::ClearlyUnlocked($lock)-and[RelicNative]::RedPixels($trash)-lt 7){

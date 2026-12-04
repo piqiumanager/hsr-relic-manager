@@ -5,7 +5,7 @@ function Json($v){ConvertTo-Json $v -Depth 30 -Compress}
 function Assert($v,$m){if(-not$v){throw $m};$script:checks++}
 function Bad($fn,$m){$bad=$false;try{& $fn|Out-Null}catch{$bad=$true};Assert $bad $m}
 function Assert-MarkerIdle {if($script:busy){throw 'Busy mock'}}
-function Start-GameWorker($Arguments){$script:starts++;return [pscustomobject]@{HasExited=$false}}
+function Start-GameWorker($Arguments){$script:starts++;$script:workerArguments=$Arguments;return [pscustomobject]@{HasExited=$false}}
 function Get-MarkerStatus {return $script:mockStatus}
 function Get-OpenLiveGameSession {return $script:mockSession}
 $script:mockSession='123:456:789'
@@ -106,4 +106,28 @@ $lines=@((Json @{to=12;action='enhance';observation=@{level=12}}),(Json @{to=15;
 Write-LiveFile $log ($lines-join"`n")
 $report=Get-LoadoutRun
 Assert ($report.baseline.relics.Count-eq 2-and$report.enhanced.Count-eq 1-and$report.enhanced[0].test-eq'new') 'Only a confirmed keep after a new +15 appears in the report'
+$jobId=$markerJob.id;$jobDir=$markerJob.directory;$priorStarts=$starts
+$failed=@{state='failed';marked=8;confirmedSteps=4}
+$markerJob.process=[pscustomobject]@{HasExited=$true}
+$script:mockSession=$null
+$recovering=Repair-LoadoutJob $failed $true (Get-Date)
+Assert ($recovering.state-eq'recovering'-and$recovering.confirmedSteps-eq 4-and$starts-eq$priorStarts) 'An unavailable game keeps the original job without launching input'
+$script:mockSession='200:201:202'
+$markerJob.recoveryDue=(Get-Date).AddSeconds(-1)
+$recovering=Repair-LoadoutJob $failed $true (Get-Date)
+$resumedPlan=ConvertFrom-Json (Read-LiveFile (Join-Path $jobDir 'plan.json'))
+Assert ($starts-eq$priorStarts+1-and$workerArguments.EndsWith('-RecoveryAttempt 1')-and$markerJob.id-eq$jobId) 'A crashed worker restarts once in the same job directory'
+Assert ($resumedPlan.gameSession-eq$mockSession-and$resumedPlan.accountUid-eq'900000001'-and$resumedPlan.expectedFive-eq 3) 'Recovery rebinds the window while keeping the original account and expected five-star count'
+Assert ((Get-LoadoutRun).enhanced[0].test-eq'new') 'Confirmed replacement candidates survive worker restart'
+Assert ($null-eq(Repair-LoadoutJob @{state='partial';scanComplete=$true} $true (Get-Date))-and$starts-eq$priorStarts+1) 'A finished full scan with review items is not restarted'
+$active=Join-Path $dataBase 'active-loadout.json'
+Write-LiveFile $active (Json @{id=$jobId;pid=-1;startTicks='';recoveryAttempt=1})
+$script:markerJob=$null
+Restore-ActiveLoadoutJob
+Assert ($markerJob.id-eq$jobId-and$markerJob.process.HasExited-and$markerJob.recoveryAttempt-eq 1) 'A new service reattaches to a failed worker by its persisted job record'
+Write-LiveFile (Join-Path $jobDir 'stop') 'stop'
+Assert ((Repair-LoadoutJob $failed $true (Get-Date)).state-eq'stopped'-and$starts-eq$priorStarts+1) 'An explicit stop cancels automatic recovery'
+$script:markerJob=$null
+Restore-ActiveLoadoutJob
+Assert ($null-eq$markerJob) 'A service restart respects a persisted stop'
 Write-Output ('Manual roster persistence and game preview gate passed: '+$checks+' checks; no native game input.')

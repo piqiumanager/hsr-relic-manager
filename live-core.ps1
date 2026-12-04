@@ -70,6 +70,7 @@ function Assert-LiveDecision($Request,$Decision,[bool]$AllowUnlockLowPotential=$
     }
     if($Decision.action-in @('markDiscard','enhance')){Assert-LiveObservation $Request.observation $Decision.observation|Out-Null}
     if($Decision.action-eq'markDiscard'){
+        if($Decision.observation.level-eq 15){throw '+15 遗器受保护。'}
         if(Test-LiveUniversalSpeedProtection $Decision.observation){throw '风套高速保护：禁止解锁并标记弃置。'}
         $r=$Request.observation
         $lockAllowed=$r.lock-eq$false-or($r.lock-eq$true-and$Decision.unlockFirst-eq$true-and$AllowUnlockLowPotential)

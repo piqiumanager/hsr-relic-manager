@@ -7,7 +7,7 @@ globalThis.UpgradeFlow=(()=>{
   if(!Number.isInteger(relic.enhance)||relic.enhance<0||relic.enhance>15)throw Error('强化等级无效');
   const key=relic.enhance===15?'current':'average';const valid=scores.filter(s=>Number.isFinite(s[key]));if(!valid.length)return{action:'stop',reason:'无法重新评分'};
   const best=[...valid].sort((a,b)=>b[key]-a[key])[0];
-  if(best[key]<POLICY.threshold)return{action:'markDiscard',score:best[key],character:best.id};
+  if(relic.enhance<15&&best[key]<POLICY.threshold)return{action:'markDiscard',score:best[key],character:best.id};
   return relic.enhance===15?{action:'keep',score:best.current,character:best.id}:{action:'enhance',targetLevel:Math.min(15,relic.enhance+3),score:best[key],character:best.id};
  }
  function verifyPreparation(prepared,target){
@@ -80,6 +80,7 @@ globalThis.UpgradeFlow=(()=>{
   if(!Number.isFinite(lower)||!Number.isFinite(upper))throw Error('强化后无法评分');
   const common={requestId:request.requestId,lower,upper,character,level:o.enhance};
 
+  if(o.enhance===15)return{...common,action:'keep',targetLevel:15};
   if(upper<80)return{...common,action:'markDiscard'};
   if(lower>=80)return{...common,action:o.enhance===15?'keep':'enhance',targetLevel:o.enhance===15?15:o.enhance+3};
   return{...common,action:'stop',reason:'画面隐藏小数导致评分跨过 80 分，已保留并停止。'};

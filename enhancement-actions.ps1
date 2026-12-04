@@ -81,9 +81,13 @@ function Prepare-Enhancement($Candidate,$Observation,[int]$Target,$ActiveStats){
     Set-MaterialRules $Target
     Click-Text @('自动置入','自动添加') $materialHeader 'auto-fill'|Out-Null
     Start-Sleep -Milliseconds 400
+    if((Count-EmptySlots)-eq 8){
+        $failure=New-Object InvalidOperationException('没有添加到可用强化材料。')
+        $failure.Data['noMaterials']=$true
+        throw $failure
+    }
     Get-UpgradeProjection (Read-Frame $levelRow 'level-preview') $Observation.enhance $Target|Out-Null
     if(-not(Test-UpgradeMaterialCaption (Read-Frame $materialHeader 'material-caption'))){throw '自动添加后材料规则发生变化。'}
-    if((Count-EmptySlots)-eq 8){throw '没有添加到可用强化材料。'}
     Assert-OldStats $ActiveStats
     # Persist the actual selected-material/target preview before spending anything.
     $b=[RelicNative]::Capture($window);try{$b.Save((Join-Path $JobDirectory ('prepared-'+$state.confirmedSteps+'.png')),[Drawing.Imaging.ImageFormat]::Png)}finally{$b.Dispose()}

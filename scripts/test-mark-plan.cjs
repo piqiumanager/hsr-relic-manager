@@ -4,7 +4,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const ctx={console,setTimeout,clearTimeout,structuredClone};vm.createContext(ctx);ctx.HSRData=JSON.parse(fs.readFileSync('source/data.json','utf8'));
 for(const p of ['source/fribbels-core.js','source/engine.js'])vm.runInContext(fs.readFileSync(p,'utf8'),ctx);
 const E=ctx.RelicEngine;
-const raw=()=>({_uid:'1',set_id:'117',slot:'Head',rarity:5,level:15,mainstat:'HP',substats:[{key:'DEF',value:126.9},{key:'DEF_',value:5.4},{key:'HP_',value:4.32},{key:'Effect RES_',value:4.32}],lock:false,location:'',discard:false});
+const raw=()=>({_uid:'1',set_id:'117',slot:'Head',rarity:5,level:12,mainstat:'HP',substats:[{key:'DEF',value:105.84},{key:'DEF_',value:5.4},{key:'HP_',value:4.32},{key:'Effect RES_',value:4.32}],lock:false,location:'',discard:false});
 const wrap=rs=>{const x=E.parse({source:'ReliquaryArchiver',characters:[{id:'1308'}],relics:rs});x.captureId='synthetic-test-capture';return x};
 const cfg={...E.DEFAULTS,scope:'selected',selected:['1308']};let checks=0;
 (async()=>{

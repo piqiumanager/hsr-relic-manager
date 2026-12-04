@@ -39,13 +39,19 @@ function Read-Selected($b,$index){$r=Clone $script:bag[[RelicNative]::Index];$r.
 function Save-State($name,$message){
  & $realSave $name $message
  if($name-eq'awaitingScore'){
-  $line=[IO.File]::ReadAllText((Join-Path $JobDirectory 'request.json'),$utf8);$scoreWriter.WriteLine($line);$scoreWriter.Flush()
+  $line=[IO.File]::ReadAllText((Join-Path $JobDirectory 'request.json'),$utf8)
+  if($script:testBaseline){$request=ConvertFrom-Json $line;$request|Add-Member -NotePropertyName testBaseline -NotePropertyValue $script:testBaseline;$line=Json $request}
+  $scoreWriter.WriteLine($line);$scoreWriter.Flush()
   $task=$scoreProcess.StandardOutput.ReadLineAsync();if(-not$task.Wait(30000)-or-not$task.Result){throw 'Persistent offline scorer timed out or exited'}
   $answer=ConvertFrom-Json $task.Result;Accept-LiveDecision $answer|Out-Null;$script:requests++
  }
  if($name-eq'running'-and$state.scanned-gt 0-and$state.scanned%250-eq 0-and$script:lastPrinted-ne$state.scanned){$script:lastPrinted=$state.scanned;Write-Host ('Simulation '+$script:case+': '+$state.scanned+'/'+$state.inventoryCount+', verified marks '+$state.marked)}
 }
-function Prepare-Enhancement($candidate,$observation,$target,$active){Assert ($target-eq[Math]::Min(15,([Math]::Floor($observation.enhance/3)+1)*3)) 'Each enhancement requests only the next node'}
+function Prepare-Enhancement($candidate,$observation,$target,$active){
+ Assert ($target-eq[Math]::Min(15,([Math]::Floor($observation.enhance/3)+1)*3)) 'Each enhancement requests only the next node'
+ if($script:case-eq'loadout-no-materials'){$failure=New-Object InvalidOperationException('No materials in the model');$failure.Data['noMaterials']=$true;throw $failure}
+}
+function Cancel-PreparedEnhancement {$script:cancelledPreview++}
 function Confirm-Enhancement($observation,$target){
  $key=[RelicNative]::Keys[[RelicNative]::Index];$script:steps[$key]++;$step=$script:steps[$key];$recipe=$script:recipes[$key]
  if(-not$recipe-or$step-ge$recipe.Count){throw 'A terminal relic was enhanced again'}
@@ -86,9 +92,10 @@ try{
  Reset-Case ('mixed-duplicates-'+$BagCount) $items.ToArray()
  Assert (-not(Run-Case)) 'The full 3000-relic simulation traverses successfully'
  Assert ($state.state-eq'partial'-and$state.scanned-eq$BagCount-and[RelicNative]::Visits.Count-eq$BagCount) 'Every physical slot is visited, including the three-cell final row'
- Assert ($state.marked-eq($BagCount/20*14)-and$state.unlocked-eq($BagCount/20*7)-and[RelicNative]::Marks-eq($BagCount/20*14)-and[RelicNative]::Unlocks-eq($BagCount/20*7)) 'All eligible low items including equipped relics are unlocked and marked'
+ Assert ($state.marked-eq($BagCount/20*13)-and$state.unlocked-eq($BagCount/20*6)-and[RelicNative]::Marks-eq($BagCount/20*13)-and[RelicNative]::Unlocks-eq($BagCount/20*6)) 'Eligible low items are unlocked and marked while worn +15 relics are protected'
  Assert ($state.equippedLow-eq($BagCount/20)-and$state.unrecognized-eq($BagCount/20)-and$state.confirmedSteps-eq 0) 'Equipped low items are reported and cleanup leaves unrecognized relics and materials alone'
  Assert (@([RelicNative]::MarkClicks.Values|Where-Object{$_-gt 1}).Count-eq 0) 'No identical-looking relic is toggled twice'
+ Assert ([RelicNative]::Locks['bag-14']-and-not[RelicNative]::Discarded['bag-14']) 'A worn +15 retains its lock and discard state during the full scan'
  $snapshot=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $JobDirectory 'snapshot.json'),$utf8));Assert ($snapshot.relics.Count-eq$BagCount-and$snapshot.metadata.partial) 'Full mixed inventory preserves all entries and reports recognition gaps'
  Write-Host ([string]$BagCount+'-relic simulation passed; scoring requests='+$requests)
  $refused=Item $fixture.junk 'refused-equipped';$refused.location='live-equipped'
@@ -122,5 +129,15 @@ try{
  Reset-Case 'stop-mid-bag' @((0..29|ForEach-Object{Item $fixture.junk ('stop-'+$_)}));$script:stopAt=13
  Assert (Run-Case) 'Mid-bag cancellation is honored'
  Assert ($state.state-eq'stopped'-and$state.marked-eq 12) 'Cancellation causes no action on the thirteenth item'
+ $high=Item $fixture.chosen.high[0] 'no-materials-high'
+ $old=Item $fixture.junk 'starting-gear';$old.set_id=$high.set_id;$old.slot=$high.slot;$old.location='1501'
+ $script:testBaseline=@{characters=@(@{id='1501';name='火花'});relics=@($old)}
+ Reset-Case 'loadout-no-materials' @($high,(Item $fixture.junk 'after-no-materials')) $true
+ $script:cancelledPreview=0;$plan.loadout=$true;$plan.optimize=$true;$plan.requireOwned=$true;$plan.characters=$script:testBaseline.characters;$plan.expectedFive=2
+ Assert (-not(Run-Case)-and$state.scanComplete-eq$true-and$state.state-eq'partial') 'No materials still completes the all-item check with pending enhancement'
+ Assert ($script:cancelledPreview-eq 1-and[RelicNative]::Discarded['after-no-materials']-and$state.confirmedSteps-eq 0-and-not[RelicNative]::Discarded['no-materials-high']) 'Cancel material preview once, keep the embryo and continue to the next item'
+ Reset-Case 'loadout-incomplete-recognition' @((Item $fixture.high[-1] 'counted-one'))
+ $plan.loadout=$true;$plan.expectedFive=2
+ Assert (-not(Run-Case)-and$state.scanComplete-eq$false-and$state.state-eq'partial') 'Finishing grid navigation with missing five-stars is not considered a full check'
  Write-Output ('Large bag/consecutive-upgrade checks passed: '+$checks+'; static game model, real scoring/API/file IPC; actual game input: 0.')
 }finally{if($scoreProcess-and-not$scoreProcess.HasExited){if($scoreWriter){$scoreWriter.Close()}else{$scoreProcess.StandardInput.Close()};if(-not$scoreProcess.WaitForExit(3000)){$scoreProcess.Kill()}};$scoreProcess.Dispose()}

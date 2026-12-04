@@ -101,10 +101,13 @@ Assert ($scoreRequests-eq 4) 'Score, preflight, unlocked and marked each use rea
 Assert ((Get-ChildItem -LiteralPath $JobDirectory -Filter 'evidence-*.png').Count-eq 9) 'Before/unlocked/marked evidence is saved'
 $maxed=Clone $fixture.junk;$maxed.level=15;$maxed.mainstat_value=705
 Reset-Case 'maxed-low' $maxed
-Assert (-not(Run-Case)-and$state.marked-eq 1-and[RelicNative]::Marks-eq 1) 'Unequipped low +15 is really passed through marking'
-$equipped=Clone $maxed;$equipped.location='live-equipped';$equipped.lock=$true
+Assert (-not(Run-Case)-and$state.marked-eq 0-and[RelicNative]::Marks-eq 0-and[RelicNative]::Unlocks-eq 0) 'Unequipped low +15 is preserved'
+$maxedEquipped=Clone $maxed;$maxedEquipped.location='live-equipped';$maxedEquipped.lock=$true
+Reset-Case 'equipped-maxed' $maxedEquipped
+Assert (-not(Run-Case)-and$state.equippedLow-eq 1-and[RelicNative]::Unlocks-eq 0-and[RelicNative]::Marks-eq 0-and$records[0].lock-eq$true-and$records[0].discard-eq$false) 'A worn low +15 stays locked and unmarked'
+$equipped=Clone $fixture.junk;$equipped.location='live-equipped';$equipped.lock=$true
 Reset-Case 'equipped-low' $equipped
-Assert (-not(Run-Case)-and$state.marked-eq 1-and$state.equippedLow-eq 1-and[RelicNative]::Unlocks-eq 1-and[RelicNative]::Marks-eq 1) 'Equipped low +15 passes scoring, file IPC, unlock, and mark'
+Assert (-not(Run-Case)-and$state.marked-eq 1-and$state.equippedLow-eq 1-and[RelicNative]::Unlocks-eq 1-and[RelicNative]::Marks-eq 1) 'Equipped low +12 passes scoring, file IPC, unlock, and mark'
 Assert ($records[0].location-eq'live-equipped'-and$records[0].discard-eq$true) 'Equipped status is preserved with a confirmed discard'
 foreach($name in @('unlock-not-applied','mark-not-applied')){
     Reset-Case $name $locked
@@ -179,7 +182,7 @@ Assert ($saved.metadata.partial-eq$false-and$state.totalInspected-eq 5) 'Complet
 [RelicNative]::Traversal=$false
 Reset-Case 'empty-bag' $fixture.junk;$state.scanned=0;$state.inventoryCount=0;Invoke-LiveTraversal
 $empty=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $JobDirectory 'snapshot.json'),$utf8));Assert ($state.state-eq'complete'-and$empty.relics.Count-eq 0-and[RelicNative]::Marks-eq 0) 'An empty inventory serializes a complete empty snapshot with no input'
-foreach($level in @(0,3,6,9,12,15)){foreach($isLocked in @($false,$true)){
+foreach($level in @(0,3,6,9,12)){foreach($isLocked in @($false,$true)){
  $target=Clone $fixture.lowByLevel.([string]$level);$target.lock=$isLocked;Reset-Case ('low-level-'+$level+'-'+$isLocked) $target
  Assert (-not(Run-Case)) ('Low unowned relic executes at +'+$level)
  Assert ($state.marked-eq 1-and[RelicNative]::Marks-eq 1-and$state.unlocked-eq$(if($isLocked){1}else{0})-and[RelicNative]::Unlocks-eq$(if($isLocked){1}else{0})) ('Mark exactly once, unlock only when needed: +'+$level)

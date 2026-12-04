@@ -47,7 +47,7 @@ function Read-Selected($b,$index){
 }
 function Ask-LiveScore($raw,$intent){return @{action=$(if($raw.discard){'skip'}else{'markDiscard'});verified=$true;averagePotential=79.9;currentScore=79.9;unlockFirst=$raw.lock;observation=$raw;raw=$raw}}
 Reset-Case 'success';[RelicNative]::DelayFrames=2;Mark-LiveRelic $template $template;Assert ($state.marked-eq 1-and[RelicNative]::Clicks-eq 1) 'One delayed red mark is confirmed even though the lock becomes unreadable'
-Reset-Case 'full-level';$maxed=$template.Clone();$maxed.level=15;$maxed.mainstat_value=705;$script:selectedTemplate=$maxed;Mark-LiveRelic $maxed $maxed;Assert ($state.marked-eq 1-and[RelicNative]::Clicks-eq 1) 'Real marking function marks an unequipped low +15 exactly once'
+Reset-Case 'full-level';$maxed=$template.Clone();$maxed.level=15;$maxed.mainstat_value=705;$script:selectedTemplate=$maxed;$bad=$false;try{Mark-LiveRelic $maxed $maxed}catch{$bad=$true};Assert ($bad-and$state.marked-eq 0-and[RelicNative]::Clicks-eq 0-and[RelicNative]::Unlocks-eq 0) 'The executor rejects a +15 before any native action'
 $lockedTarget=$template.Clone();$lockedTarget.lock=$true
 Reset-Case 'unlock-success';[RelicNative]::Locked=$true;$record=$lockedTarget.Clone();Mark-LiveRelic $lockedTarget $lockedTarget $record;Assert ([RelicNative]::Unlocks-eq 1-and[RelicNative]::Clicks-eq 1-and$state.unlocked-eq 1-and$state.marked-eq 1-and$record.lock-eq$false) 'Confirmed unlock followed by exactly one discard; snapshot lock is updated'
 Reset-Case 'unlock-no-change';[RelicNative]::Locked=$true;[RelicNative]::AcceptUnlock=$false;Mark-LiveRelic $lockedTarget $lockedTarget

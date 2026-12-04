@@ -48,6 +48,7 @@ function Ask-Score($Candidate,[string]$RelicId,$Observation,[bool]$Initial){
     return $decision
 }
 function Mark-CurrentDiscard($Candidate,$Observation){
+    if($Observation.enhance-eq 15){throw '+15 遗器受保护。'}
     $same=Read-Observation $Candidate $Observation.enhance
     if(-not(Test-ObservedStats $same.substats $Observation.substats)){throw '弃置前词条改变，已停止。'}
     Assert-UnlockedUnmarked

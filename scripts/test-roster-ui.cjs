@@ -17,7 +17,7 @@ fs.mkdirSync(screenshots,{recursive:true});
   });
   const data=JSON.parse(fs.readFileSync(path.join(root,'source/data.json'),'utf8'));
   let mode='idle',bag,stored=null,captureState='complete',captureStops=0,failStarting=false,savedBag=false;
-  let loadoutRoster;
+  let loadoutRoster,loadoutStatusCalls=0;
   const wearing={capturedAt:'2026-12-01T00:00:00.000Z',characters:[{id:'1511',name:'星神★阿哈'}],relics:[{_uid:'template',rarity:5,location:'1511',set_id:'133',slot:'Head',mainstat:'HP',substats:[{key:'SPD',value:2},{key:'DEF',value:19},{key:'CRIT Rate',value:2.9}],level:0,lock:false,discard:false}]};
   await page.route('**/api/**',async route=>{
    const endpoint=new URL(route.request().url()).pathname,body=()=>route.request().postDataJSON(),reply=json=>route.fulfill({json});
@@ -46,16 +46,24 @@ fs.mkdirSync(screenshots,{recursive:true});
    }
    if(endpoint==='/api/loadout/roster'){loadoutRoster=body();return reply(loadoutRoster);}
    if(endpoint==='/api/loadout/baseline')return reply(wearing);
-   if(endpoint==='/api/loadout/run')return reply({baseline:wearing,enhanced:[],state:'complete'});
+   if(endpoint==='/api/loadout/run')return reply({baseline:wearing,enhanced:[],state:'complete',scanComplete:true});
    if(endpoint==='/api/live/start'){
     const request=body();
     assert.equal(request.settings.scope,'owned');
     calls.push(request);
     assert.equal(request.previewOnly,false,'Backpack reading must not launch screen OCR');
-    mode=failStarting?'boot-failure':'live';
+    mode=request.loadout?'loadout':failStarting?'boot-failure':'live';
     return reply({kind:'live',state:'starting'});
    }
-   if(endpoint==='/api/marker/status')return reply(mode==='idle'?{state:'idle'}:mode==='boot-failure'?{kind:'live',state:'failed',message:'模拟启动错误'}:{kind:'live',state:'complete',message:'操作完成。'});
+   if(endpoint==='/api/marker/status'){
+    if(mode==='loadout'){
+     loadoutStatusCalls++;
+     if(loadoutStatusCalls===1)return route.fulfill({status:503,json:{error:'本机服务正在重启'}});
+     if(loadoutStatusCalls===2)return reply({kind:'live',state:'recovering',loadout:true,upgrade:true});
+     return reply({kind:'live',state:'complete',loadout:true,upgrade:true,scanComplete:true,message:'操作完成。'});
+    }
+    return reply(mode==='idle'?{state:'idle'}:mode==='boot-failure'?{kind:'live',state:'failed',message:'模拟启动错误'}:{kind:'live',state:'complete',message:'操作完成。'});
+   }
    if(endpoint==='/api/live/snapshot')return reply(mode==='boot-failure'?{state:'partial',ready:true,data:{relics:[]}}:{state:'empty',ready:true});
    throw Error('Unmocked endpoint: '+endpoint);
   });
@@ -193,10 +201,11 @@ fs.mkdirSync(screenshots,{recursive:true});
   assert.match(await page.locator('#dialogBody').innerText(),/记录 1 件/);
   await page.locator('#closeDialog').click();
   await page.locator('#markBtn').click();
+  await page.waitForFunction(()=>document.getElementById('phase').textContent==='正在恢复'&&document.getElementById('markBtn').disabled);
   await page.waitForFunction(()=>document.getElementById('phase').textContent==='已完成'&&!document.getElementById('markBtn').disabled);
   assert.ok(calls.some(x=>x.loadout&&x.upgrade));
-  await page.locator('#loadoutReportBtn').click();
   await page.waitForFunction(()=>document.getElementById('dialogTitle').textContent.includes('新 +15'));
+  assert.match(await page.locator('#dialogBody').innerText(),/全背包已核对/);
   assert.match(await page.locator('#dialogBody').innerText(),/可替换 0 件/);
   assert.deepEqual(errors,[]);
   console.log('Manual roster and optimization UI passed: full supported catalog, exact mixed selection, persistence, and selected-only scoring. Game input: 0.');

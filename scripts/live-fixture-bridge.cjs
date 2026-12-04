@@ -29,7 +29,7 @@ async function sequence(seed,best,characters){
   if(!high.length||!low.length)throw Error('Could not build valid enhancement sequences');
   const junk=visible({set_id:'117',slot:'Head',mainstat:'HP',level:12,substats:[{key:'ATK',value:55},{key:'SPD',value:6},{key:'CRIT DMG',value:5.1},{key:'DEF',value:16}]});
   if((await score(junk)).action!=='markDiscard')throw Error('Low fixture was not low');
-  const lowByLevel={};for(const level of [0,3,6,9,12,15]){for(const raw of demo.filter(r=>r.level===level&&D.pieceNames[r.set_id]?.[r.slot])){if((await score(raw)).action==='markDiscard'){lowByLevel[level]=visible(raw);break;}}if(!lowByLevel[level])throw Error('No valid low-scoring fixture at +'+level);}
+  const lowByLevel={};for(const level of [0,3,6,9,12]){for(const raw of demo.filter(r=>r.level===level&&D.pieceNames[r.set_id]?.[r.slot])){if((await score(raw)).action==='markDiscard'){lowByLevel[level]=visible(raw);break;}}if(!lowByLevel[level])throw Error('No valid low-scoring fixture at +'+level);}
   const characters=['1511','1506','1501','1217b1','1301'].map(id=>({id}));
   const chosen={characters};
   for(const seed of seeds){

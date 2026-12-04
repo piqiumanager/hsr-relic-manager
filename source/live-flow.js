@@ -20,7 +20,7 @@ globalThis.LiveFlow=(()=>{
    :E.cleanupSettings({...settings,...(request.requireOwned?{scope:'owned'}:{})},{includeEquipped});
   if(cfg.scope==='owned'&&!imported.owned.length)throw Error('请先在账号角色中完整读取当前账号，不能使用全部角色代替。');
   const upper=await E.analyze(imported,cfg),lower=await E.analyze(E.parse({...imported.root,relics:[variants[0]]}),cfg),row=upper.rows[0];
-  if(!row||row.scoringIssues.length||(!cfg.optimize&&!row.scores.length))throw Error('当前属性未通过评分校验');
+  if(!row||row.scoringIssues.length||(r.level<15&&!cfg.optimize&&!row.scores.length))throw Error('当前属性未通过评分校验');
   const metric=r.level===15?'current':'average',value=row.best?.[metric];
   const lowScore=lower.rows[0]?.best;
   const answer={requestId:request.requestId,targetCharacterId:row.best?.id,action:row.status==='discard'?'markDiscard':row.status==='review'?'skip':'keep',verified:true,averagePotential:row.best?.average,currentScore:row.best?.current,averageLower:lowScore?.average,currentLower:lowScore?.current,observation:r,raw:variants[1],row:{...row,scoreBounds:{lower:lowScore,upper:row.best}},reason:row.reasons.join('；'),equippedLow:!!r.location&&r.location!=='live-protected-footer'&&value<80};
@@ -32,7 +32,12 @@ globalThis.LiveFlow=(()=>{
   else if(r.discard!==false)answer.reason='弃置状态不明，跳过';
   if(typeof r.lock!=='boolean'||(r.location!==''&&!includeEquipped)||r.discard!==false){answer.action='skip';answer.unlockFirst=false;}
   answer.universalProtected=!!row.universalProtection;if(answer.universalProtected&&value<80){answer.reason=row.universalProtection.reason;}
-  if(cfg.optimize&&answer.action==='keep'&&value>=80&&!(lowScore?.[metric]>=80)){
+  if(r.level===15&&r.discard===false){
+   answer.action='keep';
+   answer.unlockFirst=false;
+   answer.reason='+15 保留';
+  }
+  if(cfg.optimize&&r.level<15&&answer.action==='keep'&&value>=80&&!(lowScore?.[metric]>=80)){
    answer.action='skip';
    answer.reason='显示精度不足，评分范围跨过 80，待复核';
    answer.row.status='review';

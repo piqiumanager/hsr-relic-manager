@@ -1,4 +1,4 @@
-﻿param([string]$JobDirectory,[string]$PlanPath,[string]$DataRoot='',[switch]$PreviewOnly,[switch]$Upgrade)
+﻿param([string]$JobDirectory,[string]$PlanPath,[string]$DataRoot='',[switch]$PreviewOnly,[switch]$Upgrade,[int]$RecoveryAttempt=0)
 $ErrorActionPreference='Stop';$base=$PSScriptRoot;$utf8=New-Object Text.UTF8Encoding($false)
 $statusPath=Join-Path $JobDirectory 'status.json';$stopPath=Join-Path $JobDirectory 'stop'
 $state=@{kind='live';state='starting';scanned=0;matched=0;marked=0;unlocked=0;attempted=0;equippedLow=0;pending=0;upgrade=[bool]$Upgrade;confirmedSteps=0;submittedSteps=0;kept=0;passes=1;totalInspected=0;skipped=0;unrecognized=0;preview=[bool]$PreviewOnly;message='正在连接当前游戏…'}
@@ -132,6 +132,7 @@ function Ask-LiveScore($Observation,[string]$Intent='score'){
     if($answer.action-eq'stop'){throw $answer.reason};return $answer
 }
 function Unlock-LiveRelic($Expected,$Decision,[string]$Purpose,$Record=$null){
+    if($Expected.level-eq 15){throw '+15 遗器受保护。'}
     $allowEquipped=($Purpose-eq'markDiscard'-and$plan.allowEquippedDiscard-eq$true)
     if($PreviewOnly-or$Expected.lock-ne$true-or$Decision.unlockFirst-ne$true-or$Decision.verified-ne$true-or$Expected.discard-ne$false-or-not(Test-LiveMarkLocation $Expected.location $allowEquipped)){throw '解锁条件未核实。'}
     if($Purpose-eq'markDiscard'){if($plan.allowUnlockLowPotential-ne$true-or$Decision.action-ne'markDiscard'){throw '未授权低分解锁。'}}
@@ -161,6 +162,7 @@ function Set-LiveMarkReview($Record,[string]$Reason){
     [IO.File]::AppendAllText((Join-Path $JobDirectory 'actions.jsonl'),(ConvertTo-Json @{action='discard-mark-review';index=$state.scanned;reason=$Reason} -Compress)+"`n",$utf8)
 }
 function Mark-LiveRelic($Observation,$Expected,$Record=$null){
+    if($Expected.level-eq 15){throw '+15 遗器受保护。'}
     if($null-eq$Expected.level-or$Expected.level-lt 0-or$Expected.level-gt 15){throw '遗器等级不明，不参与标记。'}
     if(-not(Test-LiveMarkLocation $Expected.location ($plan.allowEquippedDiscard-eq$true))){throw '未授权标记此装备状态。'}
     $script:state.attempted++;Check-Stop;if(-not(Check-Inventory)){throw '已离开遗器背包。'}
@@ -204,7 +206,7 @@ function Mark-LiveRelic($Observation,$Expected,$Record=$null){
     }finally{$reference.Dispose()}
 }
 function Save-Snapshot {
-    if($null-eq$script:records){return};$snapshot=@{source='当前游戏画面';characters=@($plan.characters);relics=$script:records.ToArray();metadata=@{partial=($state.scanned-lt$state.inventoryCount-or$script:records.Count-lt$state.inventoryCount-or$state.unrecognized-gt 0-or$state.pending-gt 0);upgradeRequested=($plan.upgrade-eq$true);pending=[int]$state.pending;screenRead=$true;inventoryCount=$state.inventoryCount;unrecognized=$state.unrecognized}}
+    if($null-eq$script:records){return};$snapshot=@{source='当前游戏画面';characters=@($plan.characters);relics=$script:records.ToArray();metadata=@{partial=($state.scanned-lt$state.inventoryCount-or$script:records.Count-lt$state.inventoryCount-or$state.unrecognized-gt 0-or$state.pending-gt 0-or$state.scanComplete-eq$false);upgradeRequested=($plan.upgrade-eq$true);pending=[int]$state.pending;screenRead=$true;inventoryCount=$state.inventoryCount;unrecognized=$state.unrecognized}}
     if($plan.accountUid){$snapshot.metadata.uid=$plan.accountUid}
     if($plan.inventoryOnly-eq$true-and-not$plan.accountUid){$snapshot.metadata.unconfirmedAccount=$true}
     Write-LiveFile (Join-Path $JobDirectory 'snapshot.json') (ConvertTo-Json $snapshot -Depth 30 -Compress)
@@ -276,14 +278,40 @@ function Upgrade-LiveRelic($Initial,[int]$RecordIndex){
 }
 function Process-LiveRecord($Raw){
     if($Raw){
-      $answer=Ask-LiveScore $Raw;$script:records.Add($answer.raw)
+      $answer=Ask-LiveScore $Raw
+      if($plan.loadout-eq$true-and$answer.verified-ne$true){
+        foreach($mode in 1..3){
+          Check-Stop
+          if(-not(Check-Inventory)){throw '重读时已离开遗器背包。'}
+          $frame=[RelicNative]::Capture($window)
+          $retryRaw=$null
+          try{$retryRaw=Read-Selected $frame $state.scanned $mode}catch{}finally{$frame.Dispose()}
+          if(-not$retryRaw){continue}
+          $answer=Ask-LiveScore $retryRaw
+          if($answer.verified-eq$true){$Raw=$retryRaw;break}
+        }
+      }
+      $script:records.Add($answer.raw)
       if($answer.verified-ne$true){$script:state.unrecognized++}
       $script:state.lastDecision=$answer.reason
       if($answer.equippedLow-eq$true){$script:state.equippedLow++}
       if($answer.action-eq'markDiscard'){$script:state.matched++;if(-not$PreviewOnly){Mark-LiveRelic $Raw $answer.observation $answer.raw}}
       elseif($answer.action-eq'enhance'){
         if($PreviewOnly-or$plan.upgrade-ne$true){throw '未授权强化。'}
-        Upgrade-LiveRelic $answer ($script:records.Count-1);$script:restartTraversal=$true
+        if($script:state.noMaterials){
+          $script:state.pending++;$script:state.lastDecision='强化材料不足，候选遗器留待强化'
+          return
+        }
+        try{Upgrade-LiveRelic $answer ($script:records.Count-1);$script:restartTraversal=$true}
+        catch{
+          if($plan.loadout-ne$true-or$_.Exception.GetBaseException().Data['noMaterials']-ne$true){throw}
+          Cancel-PreparedEnhancement
+          $script:state.noMaterials=$true
+          $script:state.pending++
+          $script:state.lastDecision='强化材料不足，继续筛选剩余遗器'
+          # The current relic may already have passed one or more checkpoints.
+          $script:restartTraversal=$true
+        }
       }
       elseif($answer.action-eq'skip'){
         $script:state.skipped++
@@ -295,7 +323,10 @@ function Save-LiveFailure($ErrorRecord){
     $script:state.Remove('request');$failure=$ErrorRecord.Exception.GetBaseException();$trace=$ErrorRecord.ToString()+"`n"+$ErrorRecord.ScriptStackTrace
     try{[IO.File]::WriteAllText((Join-Path $JobDirectory 'failure.log'),$trace,$utf8)}catch{}
     try{Save-Snapshot}catch{try{[IO.File]::AppendAllText((Join-Path $JobDirectory 'failure.log'),"`n快照保存失败："+$_.Exception.Message,$utf8)}catch{}}
-    if($failure-is[OperationCanceledException]){Save-State 'stopped' $failure.Message;return 0}
+    if($failure-is[OperationCanceledException]){
+      if($plan.loadout-eq$true){Write-LiveFile $stopPath 'stop'}
+      Save-State 'stopped' $failure.Message;return 0
+    }
     $message=$failure.Message
     if(-not$PreviewOnly){$message+=' 已确认标记 '+$state.marked+' 件，已核实强化 '+[int]$state.confirmedSteps+' 次。'}
     Save-State 'failed' $message;return 1
@@ -305,7 +336,7 @@ function Invoke-LiveTraversal {
     try{
     $script:records=New-Object 'Collections.Generic.List[object]';$previousGrid=$null;$previousHash='';$started=Get-Date
     for($i=0;$i-lt$state.inventoryCount;$i++){
-      Check-Stop;if(((Get-Date)-$started).TotalHours-ge 3){throw '已达到本次扫描时限。'}
+      Check-Stop;if($plan.loadout-ne$true-and((Get-Date)-$started).TotalHours-ge 3){throw '已达到本次扫描时限。'}
       if(-not(Check-Inventory)){throw '已离开遗器背包，已停止。'}
       $b=[RelicNative]::Capture($window);$state.scanned++;$state.totalInspected++
       try{
@@ -340,19 +371,36 @@ function Invoke-LiveTraversal {
         [RelicNative]::TapNavigation($window,(Get-RelicNavigationKey $i));Start-Sleep -Milliseconds 200
       }
     }
-    Save-Snapshot;Save-State $(if($state.unrecognized-or$state.pending){'partial'}else{'complete'}) $(if($PreviewOnly){'读取完成，未修改遗器。'}elseif($state.unrecognized-or$state.pending){'仍有未识别或待复核项目，请查看明细。已标记的分解由你确认。'}else{'处理完成，分解由你确认。'})
+    if($plan.loadout-eq$true){
+      $recognized=@($script:records.ToArray() | Where-Object {$_.rarity-eq 5}).Count
+      $state.scanComplete=$state.scanned-eq$state.inventoryCount-and$state.unrecognized-eq 0-and$recognized-eq$plan.expectedFive
+      if(-not$state.scanComplete){
+        Save-Snapshot
+        Save-State 'partial' ('已核对五星遗器 '+$recognized+'/'+$plan.expectedFive+'。仍有识别缺口，准备重新检查。')
+        return
+      }
+    }
+    Save-Snapshot;Save-State $(if($state.unrecognized-or$state.pending){'partial'}else{'complete'}) $(if($PreviewOnly){'读取完成，未修改遗器。'}elseif($state.noMaterials){'已检查全背包。材料不足，待强化的遗器已保留。'}elseif($state.unrecognized-or$state.pending){'仍有未识别或待复核项目，请查看明细。已标记的分解由你确认。'}else{'处理完成，分解由你确认。'})
     }finally{if($previousGrid){$previousGrid.Dispose()}}
 }
 
 try{
     . (Join-Path $base 'live-core.ps1')
     [IO.Directory]::CreateDirectory($JobDirectory)|Out-Null
-    Save-State 'starting' '正在连接当前游戏…'
+    $state.recoveryAttempt=$RecoveryAttempt
+    if($RecoveryAttempt-gt 0-and(Test-Path -LiteralPath $statusPath)){
+      $previous=ConvertFrom-Json (Read-LiveFile $statusPath)
+      foreach($key in @('marked','unlocked','attempted','confirmedSteps','submittedSteps','totalInspected','kept')){
+        $state[$key]=[int]$previous.$key
+      }
+      $state.passes=[int]$previous.passes+1
+    }
     if(Test-Path -LiteralPath $stopPath){throw(New-Object OperationCanceledException('已停止现场扫描。'))}
     $plan=ConvertFrom-Json ([IO.File]::ReadAllText($PlanPath,$utf8))
     if(($plan.upgrade-eq$true)-ne[bool]$Upgrade){throw '强化任务参数不一致。'}
     if($plan.optimize-eq$true){$state.optimize=$true}
     if($plan.loadout-eq$true){$state.loadout=$true}
+    Save-State 'starting' '正在连接当前游戏…'
     Add-Type -AssemblyName System.Drawing;Add-Type -AssemblyName System.Windows.Forms
     Add-Type -Path (Join-Path $base 'marker-native.cs') -ReferencedAssemblies System.Drawing,System.Windows.Forms
     . (Join-Path $base 'marker-core.ps1');. (Join-Path $base 'layout-1080.ps1');. (Join-Path $base 'upgrade-core.ps1');. (Join-Path $base 'enhancement-actions.ps1');. (Join-Path $base 'roster-core.ps1');. (Join-Path $base 'roster-menu.ps1');. (Join-Path $base 'roster-navigation.ps1')
@@ -370,6 +418,11 @@ try{
         if($state.gameSession-cne$plan.gameSession){throw '游戏窗口在启动时发生变化，请进入游戏后重试。'}
     }
     [RelicNative]::Activate($window)
+    if($RecoveryAttempt-gt 0-and-not(Check-Inventory -AnyTab)-and(Read-LiveInventoryAccount)-ceq$plan.accountUid){
+        $onEnhancementScreen=$false
+        try{Assert-EnhancementScreen;$onEnhancementScreen=$true}catch{}
+        if($onEnhancementScreen){Cancel-PreparedEnhancement}
+    }
     Open-LiveInventory
     Open-LiveRelicTab
     if($plan.inventoryOnly-eq$true){

@@ -88,6 +88,12 @@ function Get-MarkerStatus {
     $file=Join-Path $script:markerJob.directory 'status.json';$state=$null;$exited=$false
     try{$exited=$script:markerJob.process.HasExited}catch{}
     if(Test-Path -LiteralPath $file){try{$state=ConvertFrom-Json (Read-LiveFile $file)}catch{}}
+    if($script:markerJob.loadout){
+      $item=Get-Item -LiteralPath $file -ErrorAction SilentlyContinue
+      $lastUpdate=if($item-and$item.LastWriteTime-gt$script:markerJob.started){$item.LastWriteTime}else{$script:markerJob.started}
+      $recovery=Repair-LoadoutJob $state $exited $lastUpdate
+      if($recovery){return $recovery}
+    }
     $detail=''
     if($exited-and(-not$state-or$state.state-in @('starting','calibrating','running','awaitingScore'))){
       $log=Join-Path $script:markerJob.directory 'failure.log'
@@ -114,7 +120,7 @@ function Get-MarkerStatus {
 
 function Assert-MarkerIdle {
     $state=Get-MarkerStatus
-    if($state.state -in @('running','starting','calibrating','awaitingScore')){throw '标记或校准正在进行，请先停止当前任务。'}
+    if($state.state -in @('running','starting','calibrating','awaitingScore','recovering')){throw '正在处理遗器，请先停止当前任务。'}
 }
 function Start-GameWorker([string]$Arguments){
     $identity=[Security.Principal.WindowsIdentity]::GetCurrent();$principal=New-Object Security.Principal.WindowsPrincipal($identity)
@@ -167,6 +173,7 @@ function Validate-MarkerPlan($Plan) {
     $data=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $base 'source\data.json'),$utf8))
     $seen=@{};$seenIds=@{};$total=0
     foreach($c in $Plan.candidates){
+        if($c.enhance-eq 15){throw '+15 遗器受保护。'}
         if(-not $c.key -or $seen.ContainsKey([string]$c.key)){throw '标记指纹不完整或重复。'};$seen[[string]$c.key]=$true
         if($c.count -ne @($c.ids).Count -or $c.count -lt 1){throw '标记数量不一致。'}
         $piece=$data.pieceNames.([string]$c.setId).([string]$c.part)
@@ -361,10 +368,16 @@ function Get-LatestCapture {
     return Json @{state='empty';ready=$false}
 }
 
+Restore-ActiveLoadoutJob
 Write-Output ('RELIC_URL=' + $origin + '/')
 if (-not $NoBrowser) { Start-Process ($origin + '/') }
+$nextLoadoutHealthCheck=Get-Date
 try {
     while (-not $stopRequested) {
+        if($script:markerJob.loadout-and(Get-Date)-ge$nextLoadoutHealthCheck){
+            $nextLoadoutHealthCheck=(Get-Date).AddSeconds(2)
+            try{Get-MarkerStatus|Out-Null}catch{}
+        }
         if (-not $listener.Pending()) {
             if (((Get-Date) - $lastRequest).TotalHours -gt 4) { break }
             Start-Sleep -Milliseconds 70
@@ -444,7 +457,7 @@ try {
                     if($script:markerJob){[IO.File]::WriteAllText((Join-Path $script:markerJob.directory 'stop'),'stop',$utf8)}
                     Send-Response $stream 200 (Json @{state='stopping';message='已请求停止，脚本会在下一次输入前停下。'})
                 } elseif ($route -eq '/api/health' -and $method -eq 'GET') {
-                    Send-Response $stream 200 (Json @{state='ok';version='1.7.1';capture='Reliquary v0.20.0';scoring='Fribbels';marker='Chinese Windows OCR'})
+                    Send-Response $stream 200 (Json @{state='ok';version='1.7.2';capture='Reliquary v0.20.0';scoring='Fribbels';marker='Chinese Windows OCR'})
                 } elseif ($route -eq '/api/exit' -and $method -eq 'POST') {
                     Send-Response $stream 200 (Json @{state='closing'})
                     if($script:markerJob){[IO.File]::WriteAllText((Join-Path $script:markerJob.directory 'stop'),'stop',$utf8)}

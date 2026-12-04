@@ -2,7 +2,7 @@
 
 Windows 简体中文客户端的遗器整理工具。按你勾选的五星角色使用 Fribbels 权重评分，低分自动解锁并标记弃置，分解由玩家确认。
 
-**[下载 v1.7.1 测试版：EXE＋中文说明](https://github.com/piqiumanager/hsr-relic-manager/releases/download/v1.7.1/hsr-relic-manager-v1.7.1-windows.zip)** · [发布页](https://github.com/piqiumanager/hsr-relic-manager/releases/tag/v1.7.1)
+**[下载 v1.7.2 测试版：EXE＋中文说明](https://github.com/piqiumanager/hsr-relic-manager/releases/download/v1.7.2/hsr-relic-manager-v1.7.2-windows.zip)** · [发布页](https://github.com/piqiumanager/hsr-relic-manager/releases/tag/v1.7.2)
 
 ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 Python、Node 或另下素材。
 
@@ -13,7 +13,7 @@ ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 
 1. 游戏使用 **1920×1080 客户区、简体中文、PC 键鼠模式**。
 2. 打开“自动筛选强化”，点击“选择评分角色”。搜索并勾选要配装的角色，再保存名单。角色库提供五星、四星和已收录的强化形态。
 3. 工具会自动载入最近保存的背包。首次使用或更换账号时，先回列车登录页，再在工具里点“快速读取背包”，最后回游戏点“开始游戏”。已有 Reliquary 背包 JSON 时，可从左下角导入并评分。
-4. 点击“开始自动筛选强化”。每件未装备五星遗器按所选角色评分，未满级平均满级潜力达到 80 分就强化到下一档，并重新评分。+15 按当前分判断。低于 80 分会标记弃置，分解由你在游戏里确认。
+4. 点击“开始自动筛选强化”。每件未装备五星遗器按所选角色评分，未满级平均满级潜力达到 80 分就强化到下一档，并重新评分。未满级低于 80 分会标记弃置。所有 +15 保留，分解由你在游戏里确认。
 
 ![账号角色，模拟名单](docs/roster.png)
 
@@ -23,7 +23,9 @@ ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 
 
 “穿戴记录”显示最近一次 Reliquary 背包导出时的装备。开始任务后会保存这份记录。每档仍按 80 分判断。达到 80 分的胚子有机会在保留现役套装的前提下超过现役时，才继续强化。已有装备受保护。
 
-“替换建议”列出本次确认升到 +15 的可用替换件，显示原件、新件和分数变化。配装有变化时可以重新读取背包，保存新的对照记录。
+“替换建议”列出本次确认升到 +15 的可用替换件，显示对应角色、部位、原件、新件和分数变化。先换上新件，再处理旧件。所有 +15 的锁定和弃置状态保持原样。若旧版本已将 +15 标记弃置，分解前请点提示查看并在游戏里取消标记。
+
+配队任务遇到执行进程退出或长时间停滞时会自动重试，继续使用同一份穿戴记录。只有完成最后一轮全背包核对后，报告才显示全部核对。
 
 ## 账号五星
 
@@ -34,7 +36,7 @@ ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 
 ## 筛选与强化
 
 - 未满级看平均满级潜力，**低于 80 标记弃置**；已锁定的先解锁，再核验标记。
-- +15 看当前分，**低于 80 标记弃置，达到 80 保留**。
+- **所有 +15 保留**，当前分用于评分和替换建议。
 - 单独设置弃置角色后，未装备件按所选角色评分并标记。已装备的低分件留在评分明细中待复核。
 - 自动筛选强化会检查所选角色的主副词条适配。两个角色评分相同时，优先显示推荐该套装的角色。已装备遗器和评分范围跨过 80 分的遗器留待复核。
 - 每次强化到下一个 +3 节点后重新评分，掉分就停止消耗并标记，高分继续到 +15。非整档等级先补到下一节点。
@@ -71,6 +73,6 @@ node scripts/run-offline-ui.cjs
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/build.ps1
 ```
 
-本机数据在 %LOCALAPPDATA%\HSRRelicManager\data；名单为 account-roster.json，任务记录在 marker-runs。需要管理员权限及 WebView2 Runtime，截图与账号信息不上传。
+本机数据在 %LOCALAPPDATA%\HSRRelicManager\data，名单为 account-roster.json，任务记录在 marker-runs。界面需要 WebView2 Runtime。读取背包和游戏内操作需要时会由 Windows 请求管理员授权。截图与账号信息留存在本机。
 
 AGPL-3.0；第三方依赖、官方图片和参考实现说明见 licenses。角色读取参考说明见 [ROSTER_PROVENANCE.json](source/ROSTER_PROVENANCE.json)。

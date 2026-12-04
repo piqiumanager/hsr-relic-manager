@@ -53,8 +53,8 @@ function Assert-UpgradeDecision($Request,$Decision){
     if([double]::IsNaN($low)-or[double]::IsInfinity($low)-or[double]::IsNaN($high)-or[double]::IsInfinity($high)-or$high-lt$low){throw '强化评分区间无效。'}
     switch($Decision.action){
       'enhance'{if($level-ge 15-or$Decision.targetLevel-ne[Math]::Min(15,$level+3)-or$low-lt 80){throw '强化评分或目标等级不满足规则。'}}
-      'markDiscard'{if($high-ge 80){throw '不能弃置可能达到 80 分的遗器。'}}
-      'keep'{if($level-ne 15-or$low-lt 80){throw '满级保留条件不满足。'}}
+      'markDiscard'{if($level-ge 15-or$high-ge 80){throw '遗器达到 +15 或可能达到 80 分，受保护。'}}
+      'keep'{if($level-ne 15){throw '满级保留条件不满足。'}}
       default{throw '未知强化决策。'}
     }
     return $true

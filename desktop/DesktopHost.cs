@@ -26,14 +26,14 @@ namespace RelicDesktop {
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h,int cmd);
     readonly int validationMarks;
     readonly string app,root,report,screenshot;readonly bool testing;
-    WebView2 view;Label loading;Process server;string origin;bool closing,closed;public int ExitCode=0;
+    WebView2 view;Label loading;Process server;string origin;bool closing,closed,recoveringServer;public int ExitCode=0;
     static string Value(string[] args,string key){int i=Array.IndexOf(args,key);return i>=0&&i+1<args.Length?args[i+1]:null;}
     protected override bool ShowWithoutActivation { get { return testing; } }
     protected override CreateParams CreateParams { get { var value=base.CreateParams;if(testing)value.ExStyle|=0x08000000;return value; } }
     public DeskForm(string appPath,string rootPath,string[] args){
         app=appPath;root=rootPath;testing=args.Contains("--self-test");report=Value(args,"--report");screenshot=Value(args,"--screenshot");
         int.TryParse(Value(args,"--validation-marks"),out validationMarks);
-        Text="绷铁遗器一键分解 · v1.7.1";StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;BackColor=Color.White;
+        Text="绷铁遗器一键分解 · v1.7.2";StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;BackColor=Color.White;
         // WinForms dimensions are physical pixels; WebView2 uses device-independent pixels.
         float scale;using(var graphics=CreateGraphics())scale=graphics.DpiX/96f;
         var area=Screen.FromControl(this).WorkingArea;
@@ -58,16 +58,7 @@ namespace RelicDesktop {
             }
             Trace("Found WebView2 "+version);
             Directory.CreateDirectory(Path.Combine(root,"data"));
-            var psi=new ProcessStartInfo{FileName=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"WindowsPowerShell","v1.0","powershell.exe"),Arguments="-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \""+Path.Combine(app,"server.ps1")+"\" -NoBrowser -DataRoot \""+Path.Combine(root,"data")+"\"",WorkingDirectory=app,UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,RedirectStandardOutput=true,RedirectStandardError=true};
-            if(validationMarks>0&&validationMarks<=5)psi.Arguments+=" -ValidationMarks "+validationMarks;
-            server=new Process{StartInfo=psi};server.Start();
-            Trace("Started local server PID="+server.Id);
-            var urlTask=server.StandardOutput.ReadLineAsync();
-            if(await Task.WhenAny(urlTask,Task.Delay(20000))!=urlTask)throw new TimeoutException("本机服务启动超时。");
-            string line=await urlTask;
-            if(line==null||!line.StartsWith("RELIC_URL=http://127.0.0.1:")) { string error=server.HasExited?await server.StandardError.ReadToEndAsync():"";throw new InvalidOperationException("本机服务未能启动。"+error); }
-            origin=line.Substring("RELIC_URL=".Length).TrimEnd('/');
-            Trace("Local server ready");
+            await StartLocalServer();
             view=new WebView2{Dock=DockStyle.Fill};Controls.Add(view);
             var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(root,"webview"));
             // All app pages are served by our session-authenticated loopback service.
@@ -76,6 +67,11 @@ namespace RelicDesktop {
             view.CoreWebView2.Settings.AreDevToolsEnabled=false;Trace("Disabled devtools");
             view.CoreWebView2.Settings.AreDefaultContextMenusEnabled=false;Trace("Configured context menu");
             view.CoreWebView2.Settings.IsStatusBarEnabled=false;Trace("Configured status bar");
+            view.CoreWebView2.ProcessFailed+=(s,e)=>{
+                if(testing||closing||recoveringServer)return;
+                if(e.ProcessFailedKind==CoreWebView2ProcessFailedKind.RenderProcessExited||e.ProcessFailedKind==CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
+                    BeginInvoke(new Action(()=>{if(!closing) view.CoreWebView2.Reload();}));
+            };
             view.CoreWebView2.PermissionRequested+=(s,e)=>e.State=CoreWebView2PermissionState.Deny;
             view.CoreWebView2.WebMessageReceived+=(s,e)=>{if(!testing&&e.Source.StartsWith(origin+"/",StringComparison.Ordinal)&&e.TryGetWebMessageAsString()=="focus-game")FocusGame();};
             view.CoreWebView2.NavigationStarting+=(s,e)=>{
@@ -97,6 +93,64 @@ namespace RelicDesktop {
             if(testing){await Task.Delay(30000);if(!closed&&!closing)Fail(new TimeoutException("Desktop navigation/self-test exceeded 30 seconds."));}
         }catch(Exception e){Fail(e);}
     }
+    async Task StartLocalServer(){
+        var psi=new ProcessStartInfo {
+            FileName=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"WindowsPowerShell","v1.0","powershell.exe"),
+            Arguments="-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \""+Path.Combine(app,"server.ps1")+"\" -NoBrowser -DataRoot \""+Path.Combine(root,"data")+"\"",
+            WorkingDirectory=app,UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,RedirectStandardOutput=true,RedirectStandardError=true
+        };
+        if(validationMarks>0&&validationMarks<=5)psi.Arguments+=" -ValidationMarks "+validationMarks;
+        var child=new Process{StartInfo=psi};
+        server=child;
+        try {
+            child.Start();
+            Trace("Started local server PID="+child.Id);
+            var urlTask=child.StandardOutput.ReadLineAsync();
+            if(await Task.WhenAny(urlTask,Task.Delay(20000))!=urlTask)throw new TimeoutException("本机服务启动超时。");
+            string line=await urlTask;
+            if(line==null||!line.StartsWith("RELIC_URL=http://127.0.0.1:")){
+                string error=child.HasExited?await child.StandardError.ReadToEndAsync():"";
+                throw new InvalidOperationException("本机服务未能启动。"+error);
+            }
+            origin=line.Substring("RELIC_URL=".Length).TrimEnd('/');
+            child.Exited+=LocalServerExited;
+            child.EnableRaisingEvents=true;
+            Trace("Local server ready");
+        } catch {
+            try{if(!child.HasExited)child.Kill();}catch{}
+            child.Dispose();
+            if(ReferenceEquals(server,child))server=null;
+            throw;
+        }
+    }
+    void LocalServerExited(object sender,EventArgs e){
+        if(testing||closing||!ReferenceEquals(server,sender)||!IsHandleCreated)return;
+        try{BeginInvoke(new Action(RecoverLocalServer));}catch(InvalidOperationException){}
+    }
+    async void RecoverLocalServer(){
+        if(closing||recoveringServer)return;
+        recoveringServer=true;
+        loading.Text="正在恢复本机服务，已确认的强化记录会保留。";
+        loading.Show();loading.BringToFront();
+        try{
+            while(!closing){
+                await Task.Delay(3000);
+                if(closing)return;
+                try{
+                    if(server==null||server.HasExited){
+                        if(server!=null)server.Dispose();
+                        await StartLocalServer();
+                    }
+                    if(closing)return;
+                    if(server==null||server.HasExited)continue;
+                    if(view!=null&&view.CoreWebView2!=null)view.CoreWebView2.Navigate(origin+"/");
+                    return;
+                }catch(Exception e){
+                    loading.Text="本机服务恢复中，将继续重试。\n"+e.Message;
+                }
+            }
+        }finally{recoveringServer=false;}
+    }
     void Trace(string text){if(testing&&report!=null)File.AppendAllText(report,text+"\n");}
     void FocusGame(){
         try{
@@ -115,7 +169,7 @@ namespace RelicDesktop {
     }
     async Task SelfTest(string version){
         try{
-            await view.CoreWebView2.ExecuteScriptAsync("globalThis.__desktopHealth='pending';(async()=>{if(!globalThis.AccountRoster||document.getElementById('galleryBtn')||!document.getElementById('rosterBtn')||!globalThis.RelicDesk||!globalThis.UpgradeFlow||!globalThis.LOCAL_CONFIG)throw Error('UI globals missing');const r=await fetch('/api/health',{headers:{'X-Relic-Token':LOCAL_CONFIG.token}});const h=await r.json();if(h.version!=='1.7.1')throw Error('health');if(RelicDesk.settings.average!==80||!RelicDesk.settings.allowUnlockLowPotential||HSRBackgroundData.length!==59)throw Error('cleanup policy or artwork');const m=document.getElementById('mode');m.value='upgrade';m.dispatchEvent(new Event('change'));if(document.getElementById('markBtn').textContent!=='开始强化并弃置')throw Error('upgrade mode');if(document.documentElement.lang!=='zh-CN')throw Error('language');globalThis.__desktopHealth='ok';document.getElementById('demoBtn').click();})().catch(e=>globalThis.__desktopHealth=e.message)");
+            await view.CoreWebView2.ExecuteScriptAsync("globalThis.__desktopHealth='pending';(async()=>{if(!globalThis.AccountRoster||document.getElementById('galleryBtn')||!document.getElementById('rosterBtn')||!globalThis.RelicDesk||!globalThis.UpgradeFlow||!globalThis.LOCAL_CONFIG)throw Error('UI globals missing');const r=await fetch('/api/health',{headers:{'X-Relic-Token':LOCAL_CONFIG.token}});const h=await r.json();if(h.version!=='1.7.2')throw Error('health');if(RelicDesk.settings.average!==80||!RelicDesk.settings.allowUnlockLowPotential||HSRBackgroundData.length!==59)throw Error('cleanup policy or artwork');const m=document.getElementById('mode');m.value='upgrade';m.dispatchEvent(new Event('change'));if(document.getElementById('markBtn').textContent!=='开始强化并弃置')throw Error('upgrade mode');if(document.documentElement.lang!=='zh-CN')throw Error('language');globalThis.__desktopHealth='ok';document.getElementById('demoBtn').click();})().catch(e=>globalThis.__desktopHealth=e.message)");
             // ExecuteScriptAsync doesn't await JavaScript promises; poll a concrete result.
             string demo="";
             for(int i=0;i<100;i++){await Task.Delay(150);demo=await view.CoreWebView2.ExecuteScriptAsync("JSON.stringify({ready:!!RelicDesk.result,count:RelicDesk.result?.rows.length,quick:!!QuickFlow,token:!!LOCAL_CONFIG.token,health:globalThis.__desktopHealth})");if(demo.Contains("112"))break;}

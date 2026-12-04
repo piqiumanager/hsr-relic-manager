@@ -131,7 +131,7 @@ globalThis.RelicEngine = (() => {
       const qualifies=scores.filter(s=>r.enhance===15?s.current>=cfg.current:s.average>=cfg.average&&s.best>=cfg.best);
       if(qualifies.length)best=qualifies[0];
       let status='discard',reasons=[];
-      if(cfg.cleanupOnlyUnfinished&&r.enhance===15){status='keep';reasons.push('+15 跳过，不参与清理');}
+      if(r.enhance===15){status='keep';reasons.push(r.discarded===true?'+15 仍有旧弃置标记，分解前请取消':'+15 保留');}
       else if(r.issues.length){status='review';reasons.push(...r.issues);}
       else if(!scores.length){status='review';reasons.push('所选角色没有可用的评分权重');}
       else if(qualifies.length){status=r.enhance===15?'keep':'upgrade';const q=qualifies[0];reasons.push(`${q.name}：${r.enhance===15?'当前 '+q.current.toFixed(1):'平均潜力 '+q.average.toFixed(1)+(cfg.cleanupOnlyUnfinished?'，达到 80':'，上限 '+q.best.toFixed(1))}`);}
@@ -195,7 +195,7 @@ globalThis.RelicEngine = (() => {
     const otherKeys=new Set(list(imported.root.relics).filter(raw=>number(raw?.rarity??raw?.grade)!==5).filter(raw=>raw&&typeof raw==='object').map((raw,i)=>markerFingerprint(normalize(raw,i))));
     const candidates=[],skips={protected:0,alreadyDiscarded:0,unknownState:0,ambiguous:0,missingName:0};
     for(const [key,group]of grouped){
-      const wanted=group.filter(r=>status(r)==='discard'&&r.status==='discard'&&!r.manual);
+      const wanted=group.filter(r=>r.enhance<15&&status(r)==='discard'&&r.status==='discard'&&!r.manual);
       if(!wanted.length)continue;
       const r=wanted[0];
       if(otherKeys.has(key)||group.some(x=>status(x)!=='discard'||x.status!=='discard'||x.manual||x.issues.length||x.locked!==false||x.owner!=='')){skips.protected+=wanted.length;continue;}

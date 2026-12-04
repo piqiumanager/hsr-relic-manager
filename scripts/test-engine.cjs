@@ -24,13 +24,14 @@ const starter=raw({level:0,substats:[{key:'CRIT Rate_',value:3.24},{key:'CRIT DM
 let sr=wrap([starter]).relics[0],future=E.evaluate(sr,p,m);check(future.best>future.average&&future.average>future.current,'future potential ordered');
 let three=wrap([raw({level:0,substats:starter.substats.slice(0,3),preview_substats:[{key:'ATK',value:21.168754}]})]).relics[0];let ts=E.evaluate(three,p,m);check(ts.current<future.current,'unrevealed preview excluded from current');check(ts.best<future.best&&ts.best>ts.current,'three-line start spends one upgrade revealing the fourth line');
 let result=await E.analyze(wrap([raw()]),{...E.DEFAULTS,scope:'selected',selected:['1308']});check(result.rows[0].status==='keep','high completed relic retained');
-const bad=raw({substats:[{key:'DEF',value:126.9},{key:'DEF_',value:5.4},{key:'HP_',value:4.32},{key:'Effect RES_',value:4.32}]});
+const bad=raw({level:12,substats:[{key:'DEF',value:105.84},{key:'DEF_',value:5.4},{key:'HP_',value:4.32},{key:'Effect RES_',value:4.32}]});
 result=await E.analyze(wrap([bad]),{...E.DEFAULTS,scope:'selected',selected:['1308']});check(result.rows[0].status==='discard','low relic is cleanup candidate');
 result=await E.analyze(wrap([{...bad,lock:true}]),{...E.DEFAULTS,scope:'selected',selected:['1308']});check(result.rows[0].status==='review','locked low relic protected but not high keep');
 result=await E.analyze(wrap([{...bad,location:'1308'}]),{...E.DEFAULTS,scope:'selected',selected:['1308']});check(result.rows[0].status==='review','equipped low relic protected');
 result=await E.analyze(wrap([{...bad,lock:true}]),{...E.DEFAULTS,scope:'selected',selected:['1308'],protectLocked:false});check(result.rows[0].status==='discard','lock protection user configurable');
-const missing=raw();delete missing.lock;result=await E.analyze(wrap([missing]),E.DEFAULTS);check(result.rows[0].status==='review','unknown lock not assumed unlocked');
-const unknown=raw({set_id:'9999'});result=await E.analyze(wrap([unknown]),E.DEFAULTS);check(result.rows[0].status==='review','unknown set protected');
+result=await E.analyze(wrap([{...bad,level:15,lock:true,location:'1308'}]),{...E.DEFAULTS,protectLocked:false,protectEquipped:false});check(result.rows[0].status==='keep','Existing +15 remains protected even with locks and equipment protection disabled');
+const missing={...bad};delete missing.lock;result=await E.analyze(wrap([missing]),E.DEFAULTS);check(result.rows[0].status==='review','unknown lock not assumed unlocked');
+const unknown={...bad,set_id:'9999'};result=await E.analyze(wrap([unknown]),E.DEFAULTS);check(result.rows[0].status==='review','unknown set protected');
 const dup=wrap([raw(),raw()]);check(dup.relics.every(x=>x.issues.includes('遗器 ID 重复')),'duplicate IDs protected');
 const invalid=wrap([raw({level:-1})]);check(invalid.relics[0].issues.length>0,'invalid level protected');
 check(wrap([raw({rarity:4})]).relics.length===0,'only five-star relics processed');

@@ -37,6 +37,7 @@
         $profile.allowEquippedDiscard=-not($scopedDiscard-or$optimize)
         $profile.optimize=$optimize
         $profile.loadout=$loadout
+        if($loadout){$profile.expectedFive=$reference.fiveCount}
         $profile.accountUid=$uid
         $profile.gameSession=$session
         $profile.rosterDigest=Get-RosterDigest '' $characters
@@ -46,13 +47,102 @@
     $file=Join-Path $dir 'plan.json'
     [IO.File]::WriteAllText($file,(Json $profile),$utf8)
     if($loadout){[IO.File]::WriteAllText((Join-Path $dir 'loadout.json'),(Json $reference.baseline),$utf8)}
-    $args='-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "'+(Join-Path $base 'live.ps1')+'" -JobDirectory "'+$dir+'" -PlanPath "'+$file+'" -DataRoot "'+$dataBase+'"'
-    if($inventoryOnly){$args+=' -PreviewOnly'};if($upgrading){$args+=' -Upgrade'}
-    $p=Start-GameWorker $args
+    $p=Start-LiveProcess $dir $profile
     if($inventoryOnly){$script:liveBag=$null}
     else{$script:liveBag=@{session=$session;uid=$uid}}
-    $script:markerJob=@{id=$id;directory=$dir;process=$p;started=Get-Date;kind='live';inventoryOnly=$inventoryOnly;allowUnlockLowPotential=$profile.allowUnlockLowPotential;allowEquippedDiscard=$profile.allowEquippedDiscard;upgrade=$profile.upgrade;loadout=$loadout}
+    $script:markerJob=@{id=$id;directory=$dir;process=$p;started=Get-Date;kind='live';inventoryOnly=$inventoryOnly;allowUnlockLowPotential=$profile.allowUnlockLowPotential;allowEquippedDiscard=$profile.allowEquippedDiscard;upgrade=$profile.upgrade;loadout=$loadout;recoveryAttempt=0}
+    if($loadout){Save-ActiveLoadoutJob $script:markerJob}
     return @{kind='live';state='starting';jobId=$id;inventoryOnly=$inventoryOnly}
+}
+function Start-LiveProcess([string]$Directory,$Plan,[int]$RecoveryAttempt=0){
+    $file=Join-Path $Directory 'plan.json'
+    $args='-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "'+(Join-Path $base 'live.ps1')+'" -JobDirectory "'+$Directory+'" -PlanPath "'+$file+'" -DataRoot "'+$dataBase+'"'
+    if($Plan.inventoryOnly){$args+=' -PreviewOnly'}
+    if($Plan.upgrade){$args+=' -Upgrade'}
+    if($RecoveryAttempt){$args+=' -RecoveryAttempt '+$RecoveryAttempt}
+    Start-GameWorker $args
+}
+function Save-ActiveLoadoutJob($Job){
+    if(-not$Job.process.Id){return}
+    $file=Join-Path $dataBase 'active-loadout.json'
+    $startTicks=try{[string]$Job.process.StartTime.ToUniversalTime().Ticks}catch{''}
+    Write-LiveFile $file (Json @{id=$Job.id;pid=$Job.process.Id;startTicks=$startTicks;recoveryAttempt=$Job.recoveryAttempt})
+}
+function Restore-ActiveLoadoutJob {
+    $file=Join-Path $dataBase 'active-loadout.json'
+    if(-not(Test-Path -LiteralPath $file)){return}
+    try{
+        $active=ConvertFrom-Json (Read-LiveFile $file)
+        if($active.id-notmatch'^live-\d{8}-\d{6}-[a-f0-9]{8}$'){return}
+        $dir=Join-Path (Join-Path $dataBase 'marker-runs') $active.id
+        if(Test-Path -LiteralPath (Join-Path $dir 'stop')){return}
+        $plan=ConvertFrom-Json (Read-LiveFile (Join-Path $dir 'plan.json'))
+        if($plan.loadout-ne$true-or$plan.upgrade-ne$true){return}
+        $process=$null;$unverifiedProcess=$false
+        try{
+            $candidate=[Diagnostics.Process]::GetProcessById([int]$active.pid)
+            $process=$candidate
+            try{
+                if($candidate.ProcessName-cne'powershell'-or($active.startTicks-and$active.startTicks-cne([string]$candidate.StartTime.ToUniversalTime().Ticks))){
+                    $candidate.Dispose();$process=$null
+                }else{$unverifiedProcess=-not$active.startTicks}
+            }catch{$unverifiedProcess=$true}
+        }catch{}
+        if(-not$process){$process=[pscustomobject]@{HasExited=$true}}
+        $script:markerJob=@{id=$active.id;directory=$dir;process=$process;started=Get-Date;kind='live';inventoryOnly=$false;allowUnlockLowPotential=$true;allowEquippedDiscard=$false;upgrade=$true;loadout=$true;recoveryAttempt=[int]$active.recoveryAttempt;unverifiedProcess=$unverifiedProcess}
+        $script:liveBag=@{session=$plan.gameSession;uid=$plan.accountUid}
+    }catch{}
+}
+function Repair-LoadoutJob($Status,[bool]$Exited,[datetime]$LastUpdate){
+    $job=$script:markerJob
+    if(-not$job.loadout-or$Status.state-in @('stopped','complete')-or$Status.scanComplete-eq$true){return}
+    if(Test-Path -LiteralPath (Join-Path $job.directory 'stop')){
+        if($Exited){return @{kind='live';loadout=$true;upgrade=$true;state='stopped';message='已停止，已核实的强化记录已保存。'}}
+        return
+    }
+    $recovering=@{kind='live';loadout=$true;upgrade=$true;state='recovering';message='正在恢复配队任务。已核实的强化记录已保存。';marked=[int]$Status.marked;confirmedSteps=[int]$Status.confirmedSteps}
+    $now=Get-Date
+    if(-not$Exited){
+        if(($now-$LastUpdate).TotalMinutes-lt 3){
+            if($job.recoveryAttempt-gt [int]$Status.recoveryAttempt){return $recovering}
+            return
+        }
+        if(-not$job.unverifiedProcess){try{$job.process.Kill()}catch{}}
+        return $recovering
+    }
+    if($Status.requiresBagRead-eq$true){
+        $recovering.message='请恢复原账号和背包，或点击停止后重新读取背包。已核实的强化记录已保存。'
+        return $recovering
+    }
+    $session=Get-OpenLiveGameSession
+    if(-not$session){
+        $recovering.message='等待星铁客户端恢复，任务会保留已核实的强化记录。'
+        return $recovering
+    }
+    if(-not$job.recoveryDue){
+        $delay=[Math]::Min(60,5*[Math]::Pow(2,[Math]::Min([int]$job.recoveryAttempt,4)))
+        $job.recoveryDue=$now.AddSeconds($delay)
+        $recovering.message='将在 '+$delay+' 秒内重新检查背包。'+$Status.message
+        return $recovering
+    }
+    if($now-lt$job.recoveryDue){return $recovering}
+    try{
+        $file=Join-Path $job.directory 'plan.json'
+        $plan=ConvertFrom-Json (Read-LiveFile $file)
+        $plan.gameSession=$session
+        Write-LiveFile $file (Json $plan)
+        $next=[int]$job.recoveryAttempt+1
+        $job.process=Start-LiveProcess $job.directory $plan $next
+        $job.unverifiedProcess=$false
+        $job.recoveryAttempt=$next
+        $job.started=$now
+        $job.Remove('recoveryDue')
+        Save-ActiveLoadoutJob $job
+    }catch{
+        $job.recoveryDue=$now.AddSeconds(60)
+        $recovering.message='本机执行进程尚未恢复，将在 60 秒后重试。'
+    }
+    return $recovering
 }
 function Accept-LiveDecision($Decision){
     if(-not$script:markerJob-or$script:markerJob.kind-ne'live'){throw '没有进行中的现场扫描。'}
@@ -77,7 +167,7 @@ function Get-LoadoutBaseline {
     })
     $relics=@($archive.relics | Where-Object {[string]$_.location -cin $owners})
     if(-not$relics.Count){throw '背包中没有所选角色的穿戴记录。'}
-    return @{uid=$saved.uid;baseline=@{capturedAt=$saved.capturedAt;characters=$characters;relics=$relics}}
+    return @{uid=$saved.uid;fiveCount=@($archive.relics | Where-Object {$_.rarity-eq 5}).Count;baseline=@{capturedAt=$saved.capturedAt;characters=$characters;relics=$relics}}
 }
 function Get-LoadoutRun {
     $dir=if($script:markerJob.loadout-eq$true){$script:markerJob.directory}else{
@@ -94,11 +184,11 @@ function Get-LoadoutRun {
     $enhanced=@(if(Test-Path -LiteralPath $log){
         foreach($line in (Read-LiveFile $log)-split '\r?\n'){
             if(-not$line.Trim()){continue}
-            $entry=ConvertFrom-Json $line
+            try{$entry=ConvertFrom-Json $line}catch{continue}
             if($entry.to-eq 15-and$entry.action-ceq'keep'){$entry.observation}
         }
     })
-    return @{baseline=$baseline;state=[string]$status.state;enhanced=$enhanced}
+    return @{baseline=$baseline;state=[string]$status.state;scanComplete=($status.scanComplete-eq$true);enhanced=$enhanced}
 }
 function Get-LiveSnapshot {
     if(-not$script:markerJob-or$script:markerJob.kind-ne'live'){throw '没有现场读取记录。'}
