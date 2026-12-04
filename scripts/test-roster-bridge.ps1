@@ -130,4 +130,7 @@ Assert ((Repair-LoadoutJob $failed $true (Get-Date)).state-eq'stopped'-and$start
 $script:markerJob=$null
 Restore-ActiveLoadoutJob
 Assert ($null-eq$markerJob) 'A service restart respects a persisted stop'
+$wearing=Save-March7Wearing (ConvertFrom-Json '{"schema_version":1,"exported_at":"2026-12-04T23:57:37+08:00","characters":[{"name":"测试昵称","is_trailblazer":true,"path":"欢愉","light_cone":{"id":"discard-and-do-not-save"},"relics":{"pieces":[]}}]}')
+Assert ($wearing.schema_version-eq 1-and(Get-March7Wearing).characters[0].is_trailblazer-and-not(Get-March7Wearing).characters[0].light_cone) 'March 7 wearing persistence retains ownership labels and excludes unrelated character details'
+Bad {Save-March7Wearing @{schema_version=1;characters=@()}} 'An empty March 7 export cannot replace stored gear'
 Write-Output ('Manual roster persistence and game preview gate passed: '+$checks+' checks; no native game input.')

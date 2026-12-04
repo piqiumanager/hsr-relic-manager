@@ -2,7 +2,7 @@
 
 Windows 简体中文客户端的遗器整理工具。按你勾选的五星角色使用 Fribbels 权重评分，低分自动解锁并标记弃置，分解由玩家确认。
 
-**[下载 v1.7.2 测试版：EXE＋中文说明](https://github.com/piqiumanager/hsr-relic-manager/releases/download/v1.7.2/hsr-relic-manager-v1.7.2-windows.zip)** · [发布页](https://github.com/piqiumanager/hsr-relic-manager/releases/tag/v1.7.2)
+**[下载 v1.7.3 测试版：EXE＋中文说明](https://github.com/piqiumanager/hsr-relic-manager/releases/download/v1.7.3/hsr-relic-manager-v1.7.3-windows.zip)** · [发布页](https://github.com/piqiumanager/hsr-relic-manager/releases/tag/v1.7.3)
 
 ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 Python、Node 或另下素材。
 
@@ -21,7 +21,7 @@ ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 
 
 打开“配队遗器升级”，在“选择配队角色”中勾选最多 12 位角色。勾选顺序就是同一件遗器发生冲突时的分配顺序。也可导入包含 `ids` 列表的 JSON 配队名单。
 
-“穿戴记录”显示最近一次 Reliquary 背包导出时的装备。开始任务后会保存这份记录。每档仍按 80 分判断。达到 80 分的胚子有机会在保留现役套装的前提下超过现役时，才继续强化。已有装备受保护。
+点“导入三月七”可从 characters.json 保存穿戴记录。工具在启动强化前核对 Reliquary 快照中的部位、套装和词条。“配队方案”预览闲置 +15 替换和有望超过现役的强化候选。开始任务后会保存这份记录。每档仍按 80 分判断。达到 80 分的胚子有机会在保留现役套装的前提下超过现役时，才继续强化。已有装备受保护。
 
 “替换建议”列出本次确认升到 +15 的可用替换件，显示对应角色、部位、原件、新件和分数变化。先换上新件，再处理旧件。所有 +15 的锁定和弃置状态保持原样。若旧版本已将 +15 标记弃置，分解前请点提示查看并在游戏里取消标记。
 

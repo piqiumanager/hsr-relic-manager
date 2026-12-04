@@ -167,7 +167,26 @@ function Get-LoadoutBaseline {
     })
     $relics=@($archive.relics | Where-Object {[string]$_.location -cin $owners})
     if(-not$relics.Count){throw '背包中没有所选角色的穿戴记录。'}
-    return @{uid=$saved.uid;fiveCount=@($archive.relics | Where-Object {$_.rarity-eq 5}).Count;baseline=@{capturedAt=$saved.capturedAt;characters=$characters;relics=$relics}}
+    $spares=@($archive.relics | Where-Object {$_.rarity-eq 5-and$_.level-eq 15-and$_.location-ceq''-and$_.discard-eq$false})
+    return @{uid=$saved.uid;fiveCount=@($archive.relics | Where-Object {$_.rarity-eq 5}).Count;baseline=@{capturedAt=$saved.capturedAt;characters=$characters;relics=$relics;spares=$spares}}
+}
+function Get-March7Wearing {
+    $file=Join-Path $dataBase 'march7-wearing.json'
+    if(Test-Path -LiteralPath $file){return (ConvertFrom-Json (Read-LiveFile $file))}
+    return @{}
+}
+function Save-March7Wearing($Body){
+    Assert-MarkerIdle
+    if($Body.schema_version-ne 1-or$Body.characters-isnot[Array]-or$Body.characters.Count-lt 1-or$Body.characters.Count-gt 300){throw '请选择三月七导出的 characters.json。'}
+    $clean=@{schema_version=1;exported_at=$Body.exported_at;characters=@(
+        foreach($character in $Body.characters){
+            @{name=$character.name;path=$character.path;is_trailblazer=$character.is_trailblazer;relics=@{pieces=@($character.relics.pieces)}}
+        }
+    )}
+    $raw=Json $clean
+    if($utf8.GetByteCount($raw)-gt 2097152){throw '穿戴记录文件过大。'}
+    Write-LiveFile (Join-Path $dataBase 'march7-wearing.json') $raw
+    return $clean
 }
 function Get-LoadoutRun {
     $dir=if($script:markerJob.loadout-eq$true){$script:markerJob.directory}else{

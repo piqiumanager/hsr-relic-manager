@@ -46,6 +46,8 @@ fs.mkdirSync(screenshots,{recursive:true});
    }
    if(endpoint==='/api/loadout/roster'){loadoutRoster=body();return reply(loadoutRoster);}
    if(endpoint==='/api/loadout/baseline')return reply(wearing);
+   if(endpoint==='/api/loadout/inventory')return reply(bag);
+   if(endpoint==='/api/loadout/wearing'&&route.request().method()==='POST')return reply(body());
    if(endpoint==='/api/loadout/run')return reply({baseline:wearing,enhanced:[],state:'complete',scanComplete:true});
    if(endpoint==='/api/live/start'){
     const request=body();
@@ -198,7 +200,11 @@ fs.mkdirSync(screenshots,{recursive:true});
   assert.deepEqual(loadoutRoster.ids,['1511','1506']);
   await page.locator('#loadoutBaselineBtn').click();
   await page.waitForFunction(()=>document.getElementById('dialogTitle').textContent==='穿戴记录');
-  assert.match(await page.locator('#dialogBody').innerText(),/记录 1 件/);
+  assert.match(await page.locator('#dialogBody').innerText(),/共 1 件/);
+  await page.locator('#closeDialog').click();
+  await page.locator('#loadoutPlanBtn').click();
+  await page.waitForFunction(()=>document.getElementById('dialogTitle').textContent==='配队方案');
+  assert.match(await page.locator('#dialogBody').innerText(),/可直接换上的 \+15/);
   await page.locator('#closeDialog').click();
   await page.locator('#markBtn').click();
   await page.waitForFunction(()=>document.getElementById('phase').textContent==='正在恢复'&&document.getElementById('markBtn').disabled);
@@ -207,6 +213,19 @@ fs.mkdirSync(screenshots,{recursive:true});
   await page.waitForFunction(()=>document.getElementById('dialogTitle').textContent.includes('新 +15'));
   assert.match(await page.locator('#dialogBody').innerText(),/全背包已核对/);
   assert.match(await page.locator('#dialogBody').innerText(),/可替换 0 件/);
+  await page.locator('#closeDialog').click();
+  const march7={schema_version:1,exported_at:wearing.capturedAt,characters:[{
+   name:'星神★阿哈',path:'欢愉',relics:{pieces:[{slot:'头部',level:0,set:data.sets['133'].name,
+    main_stat:{stat:'hp',value:112,percent:false},sub_stats:[{stat:'spd',value:2,percent:false},{stat:'def',value:19,percent:false},{stat:'crit_rate',value:2.9,percent:true}]}]},
+  }]};
+  const beforeImport=calls.length;
+  await page.locator('#loadoutWearingFile').setInputFiles({name:'characters.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(march7))});
+  await page.waitForFunction(()=>document.getElementById('dialogTitle').textContent==='穿戴记录');
+  assert.match(await page.locator('#dialogBody').innerText(),/三月七穿戴/);
+  await page.locator('#closeDialog').click();
+  await page.locator('#markBtn').click();
+  await page.waitForFunction(()=>document.getElementById('phase').textContent==='无法开始');
+  assert.equal(calls.length,beforeImport,'An incomplete wearing export blocks the live operation before it can start');
   assert.deepEqual(errors,[]);
   console.log('Manual roster and optimization UI passed: full supported catalog, exact mixed selection, persistence, and selected-only scoring. Game input: 0.');
  }finally{await browser.close();}

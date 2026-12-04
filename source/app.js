@@ -4,6 +4,7 @@
  try{const saved=JSON.parse(localStorage.getItem('hsr-relic-settings-v1')||'null');if(saved)settings=AccountRoster.settings({...settings,...saved});}catch{}
  let optimizationIds=globalThis.LOCAL_CONFIG?.optimizationRoster?.ids??[];
  let loadoutIds=globalThis.LOCAL_CONFIG?.loadoutRoster?.ids??[];
+ let hasMarch7Wearing=globalThis.LOCAL_CONFIG?.hasMarch7Wearing===true,march7Wearing=null;
  let loadoutContext=null;
  const decisionName=r=>r.discarded===true?(r.enhance===15?'已有弃置标记 · 请复核':'已标记弃置'):r.universalProtection?'通用高速保留':r.enhance===15?'满级保留':names[E.status(r)];
  const names={keep:'高分保留',upgrade:'高潜力胚子',discard:'待标记弃置',review:'受保护 / 数据异常'};
@@ -32,6 +33,8 @@
   $('rulesSummary').textContent=loadout?'对照现役，逐档重评。+15 保留，完成后查看替换建议。':'未满级低于 80 标记弃置 · +15 保留';
   $('loadoutTools').hidden=!loadout;
   $('loadoutBaselineBtn').disabled=locked||!loadoutIds.length;
+  $('loadoutImportBtn').disabled=locked||!loadoutIds.length;
+  $('loadoutPlanBtn').disabled=locked||!loadoutIds.length;
   $('loadoutReportBtn').disabled=locked;
   $('captureBtn').disabled=locked||!globalThis.LOCAL_CONFIG;
   $('markBtn').disabled=locked||!canScore()||scopeMissing||!bagReady;
@@ -78,7 +81,7 @@
  async function loadFile(file){if(!file)return;if(file.size>45*1024*1024)throw Error('文件请控制在 45 MB 内。');markedInRun=null;const next=E.parse(await file.text());if(next.session)throw Error('请导入原始背包 JSON。');imported=next;result=null;render();if(!canScore()){message('背包已导入。'+chooseRolesMessage(),'背包已导入');return;}await analyze();message(result?'背包已导入并评分。':'背包已导入，请勾选弃置角色。',result?'评分完成':'背包已导入');}
 
  function focusGame(){globalThis.chrome?.webview?.postMessage('focus-game');}
- async function startLive(preview,upgrade=false,optimize=false,loadout=false){if(busy||running||watching)return;if(!preview){if(!canScore()){showRoster(loadout?'loadout':optimize?'optimize':'account');return;}if(!upgrade&&!discardCount()){showRoster('discard');return;}if(!bagReady){message('请先读取背包。','准备就绪');return;}}else bagReady=false;running=true;stopping=false;startPending=true;markedInRun=preview?null:0;answeredScores.clear();lastLivePass=null;loadoutContext=null;scoreAbort=new AbortController();stopError='';if(preview){imported=null;result=null;}render();try{focusGame();await new Promise(r=>setTimeout(r,150));if(stopping){startPending=false;running=false;message('已停止。','已停止');controls();return;}await api('live/start',{settings,previewOnly:preview,upgrade,...(optimize?{optimize:true}:{}),...(loadout?{loadout:true}:{})});startPending=false;if(stopping)await api('marker/stop',{});message(stopping?'正在停止…':preview?'正在读取背包。':upgrade?'逐件评分，每次强化 +3 后重新判断，低于 80 标记弃置。':'开始筛选并标记，未满级看平均潜力，+15 全部保留。','正在读取');watch();}catch(e){startPending=false;running=false;message(e.message,'无法开始');controls();}}
+ async function startLive(preview,upgrade=false,optimize=false,loadout=false){if(busy||running||watching)return;if(!preview){if(!canScore()){showRoster(loadout?'loadout':optimize?'optimize':'account');return;}if(!upgrade&&!discardCount()){showRoster('discard');return;}if(!bagReady){message('请先读取背包。','准备就绪');return;}}else bagReady=false;running=true;stopping=false;startPending=true;markedInRun=preview?null:0;answeredScores.clear();lastLivePass=null;loadoutContext=null;scoreAbort=new AbortController();stopError='';if(preview){imported=null;result=null;}render();try{if(loadout&&hasMarch7Wearing&&!wearingMatches(await getMarch7Baseline(),await api('loadout/baseline')))throw Error('三月七穿戴与背包快照不一致。请更新穿戴和背包后再开始。');focusGame();await new Promise(r=>setTimeout(r,150));if(stopping){startPending=false;running=false;message('已停止。','已停止');controls();return;}await api('live/start',{settings,previewOnly:preview,upgrade,...(optimize?{optimize:true}:{}),...(loadout?{loadout:true}:{})});startPending=false;if(stopping)await api('marker/stop',{});message(stopping?'正在停止…':preview?'正在读取背包。':upgrade?'逐件评分，每次强化 +3 后重新判断，低于 80 标记弃置。':'开始筛选并标记，未满级看平均潜力，+15 全部保留。','正在读取');watch();}catch(e){startPending=false;running=false;message(e.message,'无法开始');controls();}}
  async function capture(){
   if(busy||running||watching)return;
   const previouslyReady=bagReady;
@@ -136,12 +139,43 @@
    return esc(E.STAT_ZH[stat]||stat)+' '+shown+(percent?'%':'');
   }).join(' · ');
  }
+ async function getMarch7Baseline(){
+  if(!hasMarch7Wearing)return null;
+  march7Wearing??=await api('loadout/wearing');
+  return March7Loadout.parse(march7Wearing,loadoutIds);
+ }
+ function wearingMatches(march7,trusted){
+  if(!march7)return true;
+  const report=March7Loadout.compare(march7,trusted);
+  return march7.issues.length===0&&report.mismatches.length===0&&report.matches===loadoutIds.length*6;
+ }
+ async function importMarch7Wearing(file){
+  if(!file)return;
+  if(file.size>2*1024*1024)throw Error('穿戴记录请控制在 2 MB 内。');
+  const doc=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
+  const baseline=March7Loadout.parse(doc,loadoutIds);
+  if(!baseline.relics.length)throw Error('没有读到所选角色的穿戴记录。');
+  march7Wearing=await api('loadout/wearing',doc);
+  hasMarch7Wearing=true;
+  await showLoadoutBaseline();
+ }
  async function showLoadoutBaseline(){
   try{
-   const context=LoadoutFlow.prepare(await api('loadout/baseline'));
+   const march7=await getMarch7Baseline(),context=LoadoutFlow.prepare(march7??await api('loadout/baseline'));
    const rows=context.roles.flatMap(role=>role.worn.map(relic=>`<tr><td>${esc(role.name)}</td><td>${esc(E.PARTS[relic.part])}</td><td>${esc(pieceLabel(relic))} +${relic.enhance}<small>${statLine(relic)}</small></td></tr>`));
-   dialog('穿戴记录',`<p class="dialog-note">背包导出于 ${esc(dateLabel(context.capturedAt))}，记录 ${rows.length} 件五星遗器。配装变化后请重新读取背包。</p><div class="table-wrap"><table><thead><tr><th>角色</th><th>部位</th><th>现役遗器</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`);
+   const notices=(march7?.issues??[]).map(issue=>`<p class="dialog-note">${esc(issue)}</p>`).join('');
+   dialog('穿戴记录',`<p class="dialog-note">${march7?'三月七穿戴':'背包'}记录于 ${esc(dateLabel(context.capturedAt))}，共 ${rows.length} 件五星遗器。</p>${notices}<div class="table-wrap"><table><thead><tr><th>角色</th><th>部位</th><th>现役遗器</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`);
   }catch(e){message(e.message,'穿戴记录不可用');}
+ }
+ async function showLoadoutPlan(){
+  try{
+   const [march7,baseline,archive]=await Promise.all([getMarch7Baseline(),api('loadout/baseline'),api('loadout/inventory')]);
+   if(!wearingMatches(march7,baseline))throw Error('穿戴文件与背包快照不一致。请更新两份记录后再比较。');
+   const plan=LoadoutFlow.plan(baseline,E.parse(archive));
+   const table=(title,matches)=>`<h3>${title} · ${matches.length} 件</h3>${matches.length?`<div class="table-wrap"><table><thead><tr><th>角色</th><th>现役</th><th>候选</th><th>现役分 → 候选分</th></tr></thead><tbody>${matches.map(({role,old,relic,score})=>`<tr><td>${esc(role.name)}<small>${esc(E.PARTS[relic.part])}</small></td><td>${esc(pieceLabel(old.relic))} +${old.relic.enhance}<small>${statLine(old.relic)}</small></td><td>${esc(pieceLabel(relic))} +${relic.enhance}<small>${statLine(relic)}</small></td><td>${old.score.toFixed(1)} → ${score.toFixed(1)}</td></tr>`).join('')}</tbody></table></div>`:''}`;
+   const source=march7?`三月七穿戴 ${esc(dateLabel(march7.capturedAt))} · 核对 ${march7.relics.length} 件。 `:'';
+   dialog('配队方案',`<p class="dialog-note">${source}背包快照 ${esc(dateLabel(baseline.capturedAt))}。按勾选顺序分配，保留现役套装与关键属性。</p>${table('可直接换上的 +15',plan.spare)}${table('可强化候选 · 按平均满级潜力',plan.train)}`);
+  }catch(e){message(e.message,'配队方案不可用');}
  }
  async function showLoadoutReport(){
   try{
@@ -259,6 +293,9 @@
  $('rosterBtn').onclick=()=>showRoster();
  $('rosterSummaryBtn').onclick=()=>showRoster(isLoadoutMode()?'loadout':isOptimizationMode()?'optimize':isDiscardMode()&&roster?'discard':'account');
  $('loadoutBaselineBtn').onclick=showLoadoutBaseline;
+ $('loadoutPlanBtn').onclick=showLoadoutPlan;
+ $('loadoutImportBtn').onclick=()=>$('loadoutWearingFile').click();
+ $('loadoutWearingFile').onchange=async e=>{try{await importMarch7Wearing(e.target.files[0]);}catch(error){message(error.message,'穿戴导入失败');}finally{e.target.value='';}};
  $('loadoutReportBtn').onclick=showLoadoutReport;
  $('maxedWarningBtn').onclick=()=>{
   const rows=maxedMarkedRows().map(relic=>`<tr><td>${esc(pieceLabel(relic))} +15</td><td>${esc(E.PARTS[relic.part])}</td><td>${statLine(relic)}</td></tr>`);

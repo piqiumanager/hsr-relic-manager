@@ -12,7 +12,7 @@ dialog{border:1px solid #ffffffc9;border-radius:22px;box-shadow:0 20px 80px #244
 #rosterForm .roster-heading{margin-bottom:12px}
 .control-pane{max-height:100%;overflow:auto;padding-bottom:8px}
 .roster-quick-actions[hidden]{display:none}
-.roster-quick-actions{display:flex;gap:8px;margin-top:12px}
+.roster-quick-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .roster-quick-actions button{padding:6px 12px;border:1px solid #dce6f2;border-radius:8px;background:#f5f8fc;color:#486e9c;cursor:pointer}
 .roster-quick-actions button:hover{background:#e8f1fb}
 #rosterPicked{color:#667993;font-size:14px;white-space:nowrap}

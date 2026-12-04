@@ -4,7 +4,7 @@ globalThis.LoadoutFlow=(()=>{
  const rolesId=profileId=>String(profileId).replace(/b1$/,'');
  function prepare(baseline){
   const bag=E.parse({relics:baseline.relics});
-  return {
+  const context={
    capturedAt:baseline.capturedAt,
    roles:baseline.characters.map(({id,name})=>{
     const profile=E.optimizationProfile(id);
@@ -18,9 +18,12 @@ globalThis.LoadoutFlow=(()=>{
      const score=E.evaluate(relic,profile,meta);
      slots.set(relic.part,score?{relic,score:score.current}:null);
     }
-    return {id,name,profile,meta,worn,slots};
+    return {id,name,profile,meta,worn,slots,spareScores:new Map()};
    }),
   };
+  const spares=E.parse({relics:baseline.spares??[]}).relics;
+  for(const match of allocate(spares,context))match.role.spareScores.set(match.relic.part,match.score);
+  return context;
  }
  function totalStat(relic,stat){
   const main=relic.main.stat===stat?relic.main.value:0;
@@ -39,8 +42,8 @@ globalThis.LoadoutFlow=(()=>{
   }
   return possible+1e-6>=required;
  }
- function options(relic,context){
-  if(relic.owner!==''||relic.discarded!==false||relic.scoringIssues.length)return [];
+ function options(relic,context,compareSpares=relic.enhance<15){
+  if(relic.owner!==''||relic.discarded!==false||relic.scoringIssues.length||relic.issues.includes('遗器 ID 重复'))return [];
   const opportunities=[];
   for(const role of context.roles){
    const old=role.slots.get(relic.part);
@@ -52,7 +55,8 @@ globalThis.LoadoutFlow=(()=>{
    if(!score||(relic.main.stat!==oldMain&&!score.mainRecommended))continue;
    const estimate=relic.enhance===15?score.current:score.average;
    const gain=estimate-old.score;
-   if(estimate>=80&&gain>0.05)opportunities.push({role,old,relic,score:estimate,gain});
+   const floor=compareSpares?(role.spareScores.get(relic.part)??old.score):old.score;
+   if(estimate>=80&&estimate-floor>0.05)opportunities.push({role,old,relic,score:estimate,gain});
   }
   return opportunities;
  }
@@ -83,9 +87,11 @@ globalThis.LoadoutFlow=(()=>{
  }
  function recommendations(run){
   const context=prepare(run.baseline);
-  const candidates=run.enhanced
-   .filter(r=>r.rarity===5&&r.level===15&&r.location===''&&r.discard===false)
-   .map((raw,index)=>({raw,index,matches:options(lowerBound(raw),context)}));
+  const candidates=run.enhanced.filter(r=>r.rarity===5&&r.level===15&&r.location===''&&r.discard===false).map(lowerBound);
+  return allocate(candidates,context,true);
+ }
+ function allocate(relics,context,compareSpares){
+  const candidates=relics.map((relic,index)=>({index,matches:options(relic,context,compareSpares)}));
   const used=new Set(),recommendations=[];
   for(const role of context.roles){
    for(const part of role.slots.keys()){
@@ -97,10 +103,17 @@ globalThis.LoadoutFlow=(()=>{
     }
     if(!best)continue;
     used.add(best.candidate.index);
-    recommendations.push({...best.match,observation:best.candidate.raw});
+    recommendations.push(best.match);
    }
   }
   return recommendations;
  }
- return {prepare,options,adjust,recommendations};
+ function plan(baseline,bag){
+  const context=prepare({...baseline,spares:[]});
+  const spare=allocate(bag.relics.filter(r=>r.enhance===15),context);
+  for(const match of spare)match.role.spareScores.set(match.relic.part,match.score);
+  const train=allocate(bag.relics.filter(r=>r.enhance<15),context,true);
+  return {spare,train};
+ }
+ return {prepare,options,adjust,recommendations,plan};
 })();

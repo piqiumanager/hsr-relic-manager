@@ -12,7 +12,7 @@ dialog{border:1px solid #ffffffc9;border-radius:22px;box-shadow:0 20px 80px #244
 #rosterForm .roster-heading{margin-bottom:12px}
 .control-pane{max-height:100%;overflow:auto;padding-bottom:8px}
 .roster-quick-actions[hidden]{display:none}
-.roster-quick-actions{display:flex;gap:8px;margin-top:12px}
+.roster-quick-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .roster-quick-actions button{padding:6px 12px;border:1px solid #dce6f2;border-radius:8px;background:#f5f8fc;color:#486e9c;cursor:pointer}
 .roster-quick-actions button:hover{background:#e8f1fb}
 #rosterPicked{color:#667993;font-size:14px;white-space:nowrap}
@@ -44,14 +44,14 @@ dialog{border:1px solid #ffffffc9;border-radius:22px;box-shadow:0 20px 80px #244
 <div class="app">
 <aside class="sidebar"><div class="brand"><span class="brand-mark"><svg><use href="#i-star"/></svg></span><div class="brand-copy"><strong>绷铁遗器</strong><small>一键分解</small></div></div>
 <nav class="navbar" aria-label="主导航"><div class="nav-current" aria-current="page"><svg><use href="#i-grid"/></svg><span>遗器整理</span></div><button id="detailsBtn" disabled title="评分明细"><svg><use href="#i-chart"/></svg><span>评分明细</span></button><button id="rosterBtn" title="账号角色"><svg><use href="#i-star"/></svg><span>账号角色</span><small id="rosterCount" class="nav-count">未勾选</small></button><button id="settingsBtn" title="设置"><svg><use href="#i-gear"/></svg><span>设置</span></button></nav>
-<div class="sidebar-bottom"><button id="importBtn" class="import-button" title="导入背包"><svg><use href="#i-import"/></svg><span>导入背包</span></button><input id="fileInput" type="file" accept=".json" hidden><button id="demoBtn" hidden>体验示例</button><small class="version">v1.7.2 · 测试版</small></div></aside>
+<div class="sidebar-bottom"><button id="importBtn" class="import-button" title="导入背包"><svg><use href="#i-import"/></svg><span>导入背包</span></button><input id="fileInput" type="file" accept=".json" hidden><button id="demoBtn" hidden>体验示例</button><small class="version">v1.7.3 · 测试版</small></div></aside>
 <section class="main"><header class="topbar"><div><span class="section-kicker">遗器管理</span><h1 id="taskTitle">遗器清理</h1></div><span class="resolution">1920 × 1080<span>简体中文</span></span></header>
 <main class="workspace"><div class="character-stage" aria-hidden="true"><div class="art-halo"></div><img id="characterBackground" alt=""><div class="art-shade"></div></div>
 <section class="control-pane"><div class="task-title"><h2>留下好胚子</h2><p>平均满级潜力 · 80 分</p></div>
 <select id="mode" aria-label="操作模式" hidden><option value="discard">弃置</option><option value="upgrade">强化</option><option value="optimize">自动筛选强化</option><option value="loadout">配队遗器升级</option></select>
 <div class="task-list" aria-label="任务选择"><button id="discardModeBtn" class="task-item selected" aria-pressed="true"><svg><use href="#i-clean"/></svg><span>低分弃置<small>自动筛选与标记</small></span><i></i></button><button id="upgradeModeBtn" class="task-item" aria-pressed="false"><svg><use href="#i-gem"/></svg><span>胚子强化<small>每次强化 +3</small></span><i></i></button><button id="optimizeModeBtn" class="task-item" aria-pressed="false"><svg><use href="#i-star"/></svg><span>自动筛选强化<small>按角色评分</small></span><i></i></button><button id="loadoutModeBtn" class="task-item" aria-pressed="false"><svg><use href="#i-chart"/></svg><span>配队遗器升级<small>对照现役 · 查替换</small></span><i></i></button></div>
 <button id="rosterSummaryBtn" class="roster-summary">勾选已有的五星角色</button>
-<div id="loadoutTools" class="roster-quick-actions" hidden><button id="loadoutBaselineBtn">穿戴记录</button><button id="loadoutReportBtn">替换建议</button></div>
+<div id="loadoutTools" class="roster-quick-actions" hidden><button id="loadoutImportBtn">导入三月七</button><button id="loadoutBaselineBtn">穿戴记录</button><button id="loadoutPlanBtn">配队方案</button><button id="loadoutReportBtn">替换建议</button><input id="loadoutWearingFile" type="file" accept=".json" hidden></div>
 <div id="ruleChips" class="rule-chips"><span>潜力 &lt;80 弃置</span><span>+15 全部保留</span><span>低分自动解锁</span></div>
 <section class="stats" aria-label="背包统计"><div><span>五星遗器</span><b id="total">—</b></div><div><span>已评分</span><b id="scored">—</b></div><div><span>保留 / 跳过</span><b id="kept">—</b></div><div><span>已标记</span><b id="low">—</b></div></section>
 <div id="coverage" class="coverage"></div><button id="maxedWarningBtn" class="equipped-warning" hidden></button><button id="universalWarningBtn" class="equipped-warning" hidden></button><button id="equippedWarningBtn" class="equipped-warning" hidden></button><button id="unfinishedWarningBtn" class="equipped-warning" hidden></button><section class="progress"><div class="progress-head"><strong id="phase">准备就绪</strong><span class="state-dot"></span></div><progress id="progress" max="1" value="0"></progress><div id="status" role="status">勾选五星角色后读取背包。</div></section></section>
@@ -1878,7 +1878,7 @@ globalThis.LoadoutFlow=(()=>{
  const rolesId=profileId=>String(profileId).replace(/b1$/,'');
  function prepare(baseline){
   const bag=E.parse({relics:baseline.relics});
-  return {
+  const context={
    capturedAt:baseline.capturedAt,
    roles:baseline.characters.map(({id,name})=>{
     const profile=E.optimizationProfile(id);
@@ -1892,9 +1892,12 @@ globalThis.LoadoutFlow=(()=>{
      const score=E.evaluate(relic,profile,meta);
      slots.set(relic.part,score?{relic,score:score.current}:null);
     }
-    return {id,name,profile,meta,worn,slots};
+    return {id,name,profile,meta,worn,slots,spareScores:new Map()};
    }),
   };
+  const spares=E.parse({relics:baseline.spares??[]}).relics;
+  for(const match of allocate(spares,context))match.role.spareScores.set(match.relic.part,match.score);
+  return context;
  }
  function totalStat(relic,stat){
   const main=relic.main.stat===stat?relic.main.value:0;
@@ -1913,8 +1916,8 @@ globalThis.LoadoutFlow=(()=>{
   }
   return possible+1e-6>=required;
  }
- function options(relic,context){
-  if(relic.owner!==''||relic.discarded!==false||relic.scoringIssues.length)return [];
+ function options(relic,context,compareSpares=relic.enhance<15){
+  if(relic.owner!==''||relic.discarded!==false||relic.scoringIssues.length||relic.issues.includes('遗器 ID 重复'))return [];
   const opportunities=[];
   for(const role of context.roles){
    const old=role.slots.get(relic.part);
@@ -1926,7 +1929,8 @@ globalThis.LoadoutFlow=(()=>{
    if(!score||(relic.main.stat!==oldMain&&!score.mainRecommended))continue;
    const estimate=relic.enhance===15?score.current:score.average;
    const gain=estimate-old.score;
-   if(estimate>=80&&gain>0.05)opportunities.push({role,old,relic,score:estimate,gain});
+   const floor=compareSpares?(role.spareScores.get(relic.part)??old.score):old.score;
+   if(estimate>=80&&estimate-floor>0.05)opportunities.push({role,old,relic,score:estimate,gain});
   }
   return opportunities;
  }
@@ -1957,9 +1961,11 @@ globalThis.LoadoutFlow=(()=>{
  }
  function recommendations(run){
   const context=prepare(run.baseline);
-  const candidates=run.enhanced
-   .filter(r=>r.rarity===5&&r.level===15&&r.location===''&&r.discard===false)
-   .map((raw,index)=>({raw,index,matches:options(lowerBound(raw),context)}));
+  const candidates=run.enhanced.filter(r=>r.rarity===5&&r.level===15&&r.location===''&&r.discard===false).map(lowerBound);
+  return allocate(candidates,context,true);
+ }
+ function allocate(relics,context,compareSpares){
+  const candidates=relics.map((relic,index)=>({index,matches:options(relic,context,compareSpares)}));
   const used=new Set(),recommendations=[];
   for(const role of context.roles){
    for(const part of role.slots.keys()){
@@ -1971,12 +1977,93 @@ globalThis.LoadoutFlow=(()=>{
     }
     if(!best)continue;
     used.add(best.candidate.index);
-    recommendations.push({...best.match,observation:best.candidate.raw});
+    recommendations.push(best.match);
    }
   }
   return recommendations;
  }
- return {prepare,options,adjust,recommendations};
+ function plan(baseline,bag){
+  const context=prepare({...baseline,spares:[]});
+  const spare=allocate(bag.relics.filter(r=>r.enhance===15),context);
+  for(const match of spare)match.role.spareScores.set(match.relic.part,match.score);
+  const train=allocate(bag.relics.filter(r=>r.enhance<15),context,true);
+  return {spare,train};
+ }
+ return {prepare,options,adjust,recommendations,plan};
+})();
+
+globalThis.March7Loadout=(()=>{
+ 'use strict';
+ const E=RelicEngine;
+ const stats={
+  hp:'HP',atk:'ATK',def:'DEF',spd:'SPD',crit_rate:'CRIT Rate',crit_dmg:'CRIT DMG',
+  effect_res:'Effect RES',effect_hit_rate:'Effect Hit Rate',break_effect:'Break Effect',
+  energy_regen:'Energy Regeneration Rate',outgoing_healing:'Outgoing Healing Boost',
+  physical_dmg:'Physical DMG Boost',fire_dmg:'Fire DMG Boost',ice_dmg:'Ice DMG Boost',
+  lightning_dmg:'Lightning DMG Boost',wind_dmg:'Wind DMG Boost',
+  quantum_dmg:'Quantum DMG Boost',imaginary_dmg:'Imaginary DMG Boost',
+ };
+ const normalizeName=name=>String(name??'').normalize('NFKC').replace(/[\s·•.]/g,'').toLowerCase();
+ const trailblazerPath={'8001':'毁灭','8002':'毁灭','8003':'存护','8004':'存护','8005':'同谐','8006':'同谐','8007':'记忆','8008':'记忆','8009':'欢愉','8010':'欢愉'};
+ const isExport=doc=>doc?.schema_version===1&&Array.isArray(doc.characters);
+ function readStat(entry){
+  const key=stats[entry?.stat];
+  if(!key||typeof entry.percent!=='boolean'||typeof entry.value!=='number'||!Number.isFinite(entry.value)||entry.value<=0)return null;
+  return {key:entry.percent&&['HP','ATK','DEF'].includes(key)?key+'%':key,value:entry.value};
+ }
+ function parse(doc,ids){
+  if(!isExport(doc))throw Error('请选择三月七导出的 characters.json。');
+  if(!Number.isFinite(Date.parse(doc.exported_at)))throw Error('三月七文件缺少有效的导出时间。');
+  if(!ids.length)throw Error('请先选择配队角色。');
+  const baseline={capturedAt:doc.exported_at,characters:[],relics:[],issues:[]};
+  for(const profileId of ids){
+   const id=String(profileId).replace(/b1$/,'');
+   const name=HSRData.charNames[id]?.name;
+   if(!name||!E.optimizationProfile(profileId))throw Error('配队角色缺少评分资料。');
+   baseline.characters.push({id:profileId,name});
+   const matches=doc.characters.filter(c=>trailblazerPath[id]?
+    c?.is_trailblazer===true&&c.path===trailblazerPath[id]:
+    c?.is_trailblazer!==true&&normalizeName(c?.name)===normalizeName(name));
+   if(matches.length!==1||!Array.isArray(matches[0].relics?.pieces)){
+    baseline.issues.push(name+'缺少唯一的穿戴记录');
+    continue;
+   }
+   const pieces=matches[0].relics.pieces;
+   for(const slot of Object.values(E.PARTS)){
+    const found=pieces.filter(piece=>piece.slot===slot);
+    if(found.length!==1){baseline.issues.push(name+' · '+slot+'缺少唯一记录');continue;}
+    const item=found[0],main=readStat(item.main_stat);
+    const substats=Array.isArray(item.sub_stats)?item.sub_stats.map(readStat):[];
+    const set=Object.values(HSRData.sets).find(set=>set.name===item.set);
+    if(!main||!set||substats.some(s=>!s)){baseline.issues.push(name+' · '+slot+'词条不完整');continue;}
+    const raw={_uid:'march7-'+id+'-'+slot,rarity:item.rarity??5,level:item.level,set_id:set.id,slot,mainstat:main.key,mainstat_value:main.value,substats,location:id};
+    const row=E.parse({relics:[raw]}).relics[0];
+    if(!row||row.scoringIssues.length){baseline.issues.push(name+' · '+slot+'属性待核对');continue;}
+    baseline.relics.push(raw);
+   }
+  }
+  return baseline;
+ }
+ function visible({stat,value}){
+  const scale=['HP','ATK','DEF','SPD'].includes(stat)?1:10;
+  return [stat,Math.floor(value*scale+1e-5)];
+ }
+ const fingerprint=relic=>JSON.stringify([relic.setId,relic.part,relic.enhance,visible(relic.main),relic.substats.map(visible).sort(([a],[b])=>a.localeCompare(b))]);
+ function compare(imported,trusted){
+  const expected=E.parse({relics:imported.relics}).relics;
+  const exact=E.parse({relics:trusted.relics}).relics;
+  const bySlot=new Map();
+  for(const relic of exact){
+   const key=relic.owner+':'+relic.part;
+   bySlot.set(key,bySlot.has(key)?null:relic);
+  }
+  const mismatches=expected.filter(relic=>{
+   const archived=bySlot.get(relic.owner+':'+relic.part);
+   return !archived||fingerprint(relic)!==fingerprint(archived);
+  });
+  return {matches:expected.length-mismatches.length,mismatches};
+ }
+ return {isExport,parse,compare};
 })();
 
 globalThis.LiveFlow=(()=>{
@@ -2044,6 +2131,7 @@ globalThis.LiveFlow=(()=>{
  try{const saved=JSON.parse(localStorage.getItem('hsr-relic-settings-v1')||'null');if(saved)settings=AccountRoster.settings({...settings,...saved});}catch{}
  let optimizationIds=globalThis.LOCAL_CONFIG?.optimizationRoster?.ids??[];
  let loadoutIds=globalThis.LOCAL_CONFIG?.loadoutRoster?.ids??[];
+ let hasMarch7Wearing=globalThis.LOCAL_CONFIG?.hasMarch7Wearing===true,march7Wearing=null;
  let loadoutContext=null;
  const decisionName=r=>r.discarded===true?(r.enhance===15?'已有弃置标记 · 请复核':'已标记弃置'):r.universalProtection?'通用高速保留':r.enhance===15?'满级保留':names[E.status(r)];
  const names={keep:'高分保留',upgrade:'高潜力胚子',discard:'待标记弃置',review:'受保护 / 数据异常'};
@@ -2072,6 +2160,8 @@ globalThis.LiveFlow=(()=>{
   $('rulesSummary').textContent=loadout?'对照现役，逐档重评。+15 保留，完成后查看替换建议。':'未满级低于 80 标记弃置 · +15 保留';
   $('loadoutTools').hidden=!loadout;
   $('loadoutBaselineBtn').disabled=locked||!loadoutIds.length;
+  $('loadoutImportBtn').disabled=locked||!loadoutIds.length;
+  $('loadoutPlanBtn').disabled=locked||!loadoutIds.length;
   $('loadoutReportBtn').disabled=locked;
   $('captureBtn').disabled=locked||!globalThis.LOCAL_CONFIG;
   $('markBtn').disabled=locked||!canScore()||scopeMissing||!bagReady;
@@ -2118,7 +2208,7 @@ globalThis.LiveFlow=(()=>{
  async function loadFile(file){if(!file)return;if(file.size>45*1024*1024)throw Error('文件请控制在 45 MB 内。');markedInRun=null;const next=E.parse(await file.text());if(next.session)throw Error('请导入原始背包 JSON。');imported=next;result=null;render();if(!canScore()){message('背包已导入。'+chooseRolesMessage(),'背包已导入');return;}await analyze();message(result?'背包已导入并评分。':'背包已导入，请勾选弃置角色。',result?'评分完成':'背包已导入');}
 
  function focusGame(){globalThis.chrome?.webview?.postMessage('focus-game');}
- async function startLive(preview,upgrade=false,optimize=false,loadout=false){if(busy||running||watching)return;if(!preview){if(!canScore()){showRoster(loadout?'loadout':optimize?'optimize':'account');return;}if(!upgrade&&!discardCount()){showRoster('discard');return;}if(!bagReady){message('请先读取背包。','准备就绪');return;}}else bagReady=false;running=true;stopping=false;startPending=true;markedInRun=preview?null:0;answeredScores.clear();lastLivePass=null;loadoutContext=null;scoreAbort=new AbortController();stopError='';if(preview){imported=null;result=null;}render();try{focusGame();await new Promise(r=>setTimeout(r,150));if(stopping){startPending=false;running=false;message('已停止。','已停止');controls();return;}await api('live/start',{settings,previewOnly:preview,upgrade,...(optimize?{optimize:true}:{}),...(loadout?{loadout:true}:{})});startPending=false;if(stopping)await api('marker/stop',{});message(stopping?'正在停止…':preview?'正在读取背包。':upgrade?'逐件评分，每次强化 +3 后重新判断，低于 80 标记弃置。':'开始筛选并标记，未满级看平均潜力，+15 全部保留。','正在读取');watch();}catch(e){startPending=false;running=false;message(e.message,'无法开始');controls();}}
+ async function startLive(preview,upgrade=false,optimize=false,loadout=false){if(busy||running||watching)return;if(!preview){if(!canScore()){showRoster(loadout?'loadout':optimize?'optimize':'account');return;}if(!upgrade&&!discardCount()){showRoster('discard');return;}if(!bagReady){message('请先读取背包。','准备就绪');return;}}else bagReady=false;running=true;stopping=false;startPending=true;markedInRun=preview?null:0;answeredScores.clear();lastLivePass=null;loadoutContext=null;scoreAbort=new AbortController();stopError='';if(preview){imported=null;result=null;}render();try{if(loadout&&hasMarch7Wearing&&!wearingMatches(await getMarch7Baseline(),await api('loadout/baseline')))throw Error('三月七穿戴与背包快照不一致。请更新穿戴和背包后再开始。');focusGame();await new Promise(r=>setTimeout(r,150));if(stopping){startPending=false;running=false;message('已停止。','已停止');controls();return;}await api('live/start',{settings,previewOnly:preview,upgrade,...(optimize?{optimize:true}:{}),...(loadout?{loadout:true}:{})});startPending=false;if(stopping)await api('marker/stop',{});message(stopping?'正在停止…':preview?'正在读取背包。':upgrade?'逐件评分，每次强化 +3 后重新判断，低于 80 标记弃置。':'开始筛选并标记，未满级看平均潜力，+15 全部保留。','正在读取');watch();}catch(e){startPending=false;running=false;message(e.message,'无法开始');controls();}}
  async function capture(){
   if(busy||running||watching)return;
   const previouslyReady=bagReady;
@@ -2176,12 +2266,43 @@ globalThis.LiveFlow=(()=>{
    return esc(E.STAT_ZH[stat]||stat)+' '+shown+(percent?'%':'');
   }).join(' · ');
  }
+ async function getMarch7Baseline(){
+  if(!hasMarch7Wearing)return null;
+  march7Wearing??=await api('loadout/wearing');
+  return March7Loadout.parse(march7Wearing,loadoutIds);
+ }
+ function wearingMatches(march7,trusted){
+  if(!march7)return true;
+  const report=March7Loadout.compare(march7,trusted);
+  return march7.issues.length===0&&report.mismatches.length===0&&report.matches===loadoutIds.length*6;
+ }
+ async function importMarch7Wearing(file){
+  if(!file)return;
+  if(file.size>2*1024*1024)throw Error('穿戴记录请控制在 2 MB 内。');
+  const doc=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
+  const baseline=March7Loadout.parse(doc,loadoutIds);
+  if(!baseline.relics.length)throw Error('没有读到所选角色的穿戴记录。');
+  march7Wearing=await api('loadout/wearing',doc);
+  hasMarch7Wearing=true;
+  await showLoadoutBaseline();
+ }
  async function showLoadoutBaseline(){
   try{
-   const context=LoadoutFlow.prepare(await api('loadout/baseline'));
+   const march7=await getMarch7Baseline(),context=LoadoutFlow.prepare(march7??await api('loadout/baseline'));
    const rows=context.roles.flatMap(role=>role.worn.map(relic=>`<tr><td>${esc(role.name)}</td><td>${esc(E.PARTS[relic.part])}</td><td>${esc(pieceLabel(relic))} +${relic.enhance}<small>${statLine(relic)}</small></td></tr>`));
-   dialog('穿戴记录',`<p class="dialog-note">背包导出于 ${esc(dateLabel(context.capturedAt))}，记录 ${rows.length} 件五星遗器。配装变化后请重新读取背包。</p><div class="table-wrap"><table><thead><tr><th>角色</th><th>部位</th><th>现役遗器</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`);
+   const notices=(march7?.issues??[]).map(issue=>`<p class="dialog-note">${esc(issue)}</p>`).join('');
+   dialog('穿戴记录',`<p class="dialog-note">${march7?'三月七穿戴':'背包'}记录于 ${esc(dateLabel(context.capturedAt))}，共 ${rows.length} 件五星遗器。</p>${notices}<div class="table-wrap"><table><thead><tr><th>角色</th><th>部位</th><th>现役遗器</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`);
   }catch(e){message(e.message,'穿戴记录不可用');}
+ }
+ async function showLoadoutPlan(){
+  try{
+   const [march7,baseline,archive]=await Promise.all([getMarch7Baseline(),api('loadout/baseline'),api('loadout/inventory')]);
+   if(!wearingMatches(march7,baseline))throw Error('穿戴文件与背包快照不一致。请更新两份记录后再比较。');
+   const plan=LoadoutFlow.plan(baseline,E.parse(archive));
+   const table=(title,matches)=>`<h3>${title} · ${matches.length} 件</h3>${matches.length?`<div class="table-wrap"><table><thead><tr><th>角色</th><th>现役</th><th>候选</th><th>现役分 → 候选分</th></tr></thead><tbody>${matches.map(({role,old,relic,score})=>`<tr><td>${esc(role.name)}<small>${esc(E.PARTS[relic.part])}</small></td><td>${esc(pieceLabel(old.relic))} +${old.relic.enhance}<small>${statLine(old.relic)}</small></td><td>${esc(pieceLabel(relic))} +${relic.enhance}<small>${statLine(relic)}</small></td><td>${old.score.toFixed(1)} → ${score.toFixed(1)}</td></tr>`).join('')}</tbody></table></div>`:''}`;
+   const source=march7?`三月七穿戴 ${esc(dateLabel(march7.capturedAt))} · 核对 ${march7.relics.length} 件。 `:'';
+   dialog('配队方案',`<p class="dialog-note">${source}背包快照 ${esc(dateLabel(baseline.capturedAt))}。按勾选顺序分配，保留现役套装与关键属性。</p>${table('可直接换上的 +15',plan.spare)}${table('可强化候选 · 按平均满级潜力',plan.train)}`);
+  }catch(e){message(e.message,'配队方案不可用');}
  }
  async function showLoadoutReport(){
   try{
@@ -2299,6 +2420,9 @@ globalThis.LiveFlow=(()=>{
  $('rosterBtn').onclick=()=>showRoster();
  $('rosterSummaryBtn').onclick=()=>showRoster(isLoadoutMode()?'loadout':isOptimizationMode()?'optimize':isDiscardMode()&&roster?'discard':'account');
  $('loadoutBaselineBtn').onclick=showLoadoutBaseline;
+ $('loadoutPlanBtn').onclick=showLoadoutPlan;
+ $('loadoutImportBtn').onclick=()=>$('loadoutWearingFile').click();
+ $('loadoutWearingFile').onchange=async e=>{try{await importMarch7Wearing(e.target.files[0]);}catch(error){message(error.message,'穿戴导入失败');}finally{e.target.value='';}};
  $('loadoutReportBtn').onclick=showLoadoutReport;
  $('maxedWarningBtn').onclick=()=>{
   const rows=maxedMarkedRows().map(relic=>`<tr><td>${esc(pieceLabel(relic))} +15</td><td>${esc(E.PARTS[relic.part])}</td><td>${statLine(relic)}</td></tr>`);
