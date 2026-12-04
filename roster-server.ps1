@@ -12,6 +12,37 @@
     }
     catch{return @{state='invalid';complete=$false;characters=@();message=$_.Exception.Message}}
 }
+function Get-OptimizationRoster {
+    $file=Join-Path $dataBase 'optimization-roster.json'
+    if(Test-Path -LiteralPath $file){
+        try{
+            $saved=ConvertFrom-Json ([IO.File]::ReadAllText($file,$utf8))
+            if($saved.ids-is[Array]){return @{ids=@($saved.ids)}}
+        }catch{}
+    }
+    return @{ids=@()}
+}
+function Get-OptimizationCharacters($Ids,$Data){
+    if($Ids-isnot[Array]-or$Ids.Count-lt 1-or$Ids.Count-gt 200){throw '请先勾选并保存至少一位评分角色。'}
+    $seen=[System.Collections.Generic.HashSet[string]]::new()
+    foreach($id in $Ids){
+        if($id-isnot[string]-or$id-notmatch'^\d+(?:b1)?$'-or-not$seen.Add($id)){throw '评分角色名单无效。'}
+        $profile=$Data.profiles.PSObject.Properties[$id]
+        if(-not$profile-and$Data.optimizationProfiles){$profile=$Data.optimizationProfiles.PSObject.Properties[$id]}
+        if(-not$profile){throw '所选角色缺少评分资料。请重新勾选。'}
+        @{id=$id;name=$profile.Value.name}
+    }
+}
+function Save-OptimizationRoster($Body){
+    Assert-MarkerIdle
+    $data=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $base 'source/data.json'),$utf8))
+    $characters=@(Get-OptimizationCharacters $Body.ids $data)
+    $selected=@{ids=@($characters | ForEach-Object {$_.id})}
+    $path=Join-Path $dataBase 'optimization-roster.json'
+    [IO.File]::WriteAllText($path+'.tmp',(Json $selected),$utf8)
+    Move-Item -LiteralPath ($path+'.tmp') -Destination $path -Force
+    return $selected
+}
 function Write-AccountRoster($Record){
     $path=Join-Path $dataBase 'account-roster.json'
     [IO.File]::WriteAllText($path+'.tmp',(Json $Record),$utf8)

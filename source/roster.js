@@ -6,6 +6,11 @@ globalThis.AccountRoster=(()=>{
    .map(([id,c])=>({id,name:c.name}))
    .sort((a,b)=>a.name.localeCompare(b.name,'zh-CN'));
  }
+ function optimizationCatalog(){
+  return Object.values({...HSRData.profiles,...HSRData.optimizationProfiles})
+   .map(({id,name})=>({id,name}))
+   .sort((a,b)=>a.name.localeCompare(b.name,'zh-CN'));
+ }
  function valid(r){
   if(r?.state!=='complete'||r.complete!==true||r.source!=='manual'||!Array.isArray(r.characters)||!r.characters.length)return null;
   const ids=r.characters.map(c=>String(c.id));
@@ -26,5 +31,5 @@ globalThis.AccountRoster=(()=>{
   return {...bound,captureId:imported.captureId};
  }
  function settings(saved={}, {protectEquipped=false}={}){return RelicEngine.cleanupSettings({...saved,scope:'owned',selected:[]},{includeEquipped:!protectEquipped});}
- return {catalog,valid,discardCharacters,bind,settings};
+ return {catalog,optimizationCatalog,valid,discardCharacters,bind,settings};
 })();

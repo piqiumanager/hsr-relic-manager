@@ -98,5 +98,30 @@
     "path": "index_min/cn/relics.json",
     "blob": "65272f4d62f8980b47a539011694df08cad68e6c",
     "date": "2026-11-23"
-  }
+  },
+  "optimizationProfiles": [
+    "src/lib/conditionals/character/1000/Arlan.ts",
+    "src/lib/conditionals/character/1000/Asta.ts",
+    "src/lib/conditionals/character/1000/DanHeng.ts",
+    "src/lib/conditionals/character/1000/Herta.ts",
+    "src/lib/conditionals/character/1000/March7th.ts",
+    "src/lib/conditionals/character/1100/Hook.ts",
+    "src/lib/conditionals/character/1100/Luka.ts",
+    "src/lib/conditionals/character/1100/Lynx.ts",
+    "src/lib/conditionals/character/1100/Natasha.ts",
+    "src/lib/conditionals/character/1100/Pela.ts",
+    "src/lib/conditionals/character/1100/Sampo.ts",
+    "src/lib/conditionals/character/1100/Serval.ts",
+    "src/lib/conditionals/character/1200/Guinaifen.ts",
+    "src/lib/conditionals/character/1200/Hanya.ts",
+    "src/lib/conditionals/character/1200/March7thImaginary.ts",
+    "src/lib/conditionals/character/1200/Moze.ts",
+    "src/lib/conditionals/character/1200/Qingque.ts",
+    "src/lib/conditionals/character/1200/Sushang.ts",
+    "src/lib/conditionals/character/1200/Tingyun.ts",
+    "src/lib/conditionals/character/1200/Xueyi.ts",
+    "src/lib/conditionals/character/1200/Yukong.ts",
+    "src/lib/conditionals/character/1300/Gallagher.ts",
+    "src/lib/conditionals/character/1300/Misha.ts"
+  ]
 }

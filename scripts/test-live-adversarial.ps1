@@ -18,6 +18,16 @@ $resolved.numericFingerprint='current-pixels';$resolved.substats[0].key='DEF';$b
 $req=@{requestId='a';upgrade=$true;observation=$raw}
 foreach($lower in @($null,79.99,[double]::NaN,[double]::PositiveInfinity,91)){$bad=$false;try{Assert-LiveDecision $req @{requestId='a';action='enhance';verified=$true;observation=(Clone $raw);targetLevel=15;averagePotential=90;averageLower=$lower} $true $true|Out-Null}catch{$bad=$true};Assert $bad 'Enhancement requires a valid lower bound of at least 80'}
 Assert (Assert-LiveDecision $req @{requestId='a';action='enhance';verified=$true;observation=(Clone $raw);targetLevel=15;averagePotential=90;averageLower=80} $true $true) 'Exact lower boundary 80 permits the next stage'
+$selectedRequest=@{requestId='a';optimize=$true;requireOwned=$true;upgrade=$true;characters=@(@{id='1217b1'});observation=$raw}
+$selectedDecision=@{requestId='a';action='enhance';verified=$true;observation=(Clone $raw);targetLevel=15;averagePotential=90;averageLower=80;targetCharacterId='1217b1'}
+Assert (Assert-LiveDecision $selectedRequest $selectedDecision $true $true) 'The exact selected enhanced form is permitted'
+$selectedDecision.targetCharacterId='1217'
+$bad=$false;try{Assert-LiveDecision $selectedRequest $selectedDecision $true $true|Out-Null}catch{$bad=$true}
+Assert $bad 'The original form cannot substitute for the selected enhanced form'
+$selectedRequest.observation=Clone $raw;$selectedRequest.observation.location='live-equipped'
+$equippedDecision=@{requestId='a';action='markDiscard';verified=$true;observation=(Clone $selectedRequest.observation);averagePotential=10;targetCharacterId='1217b1'}
+$bad=$false;try{Assert-LiveDecision $selectedRequest $equippedDecision $true $true $true|Out-Null}catch{$bad=$true}
+Assert $bad 'Optimization rejects marking equipped relics even if legacy equipped permission is supplied'
 $lockedHigh=Clone $raw;$lockedHigh.lock=$true
 $enhance=@{requestId='a';action='enhance';verified=$true;observation=(Clone $lockedHigh);targetLevel=15;averagePotential=90;averageLower=80;unlockFirst=$true}
 Assert (Assert-LiveDecision @{requestId='a';upgrade=$true;observation=$lockedHigh} $enhance $true $true) 'Locked high-potential relic can unlock only under the explicit enhancement job policy'

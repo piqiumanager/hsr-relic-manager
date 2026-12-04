@@ -60,15 +60,20 @@ function Assert-LiveDecision($Request,$Decision,[bool]$AllowUnlockLowPotential=$
     if($Decision.action-notin @('keep','skip','markDiscard','stop','enhance')){throw '未知现场评分决策。'}
     if($Request.inventoryOnly-eq$true-and$Decision.action-in @('markDiscard','enhance')){throw '只读背包任务不接受标记或强化。'}
     if($Request.requireOwned-eq$true-and$Decision.action-in @('markDiscard','enhance')){
-        $allowed=@($Request.characters|ForEach-Object{[string]$_.id});$target=([string]$Decision.targetCharacterId)-replace 'b1$',''
-        if(-not$target-or$target-notin$allowed){throw '执行评分使用了账号未拥有的角色，已拒绝。'}
+        $allowed=@($Request.characters|ForEach-Object{[string]$_.id})
+        $target=[string]$Decision.targetCharacterId
+        if($Request.optimize-ne$true){$target=$target-replace 'b1$',''}
+        if(-not$target-or$target-cnotin$allowed){
+            if($Request.optimize-eq$true){throw '执行评分使用了名单之外的角色，已拒绝。'}
+            throw '执行评分使用了账号未拥有的角色，已拒绝。'
+        }
     }
     if($Decision.action-in @('markDiscard','enhance')){Assert-LiveObservation $Request.observation $Decision.observation|Out-Null}
     if($Decision.action-eq'markDiscard'){
         if(Test-LiveUniversalSpeedProtection $Decision.observation){throw '风套高速保护：禁止解锁并标记弃置。'}
         $r=$Request.observation
         $lockAllowed=$r.lock-eq$false-or($r.lock-eq$true-and$Decision.unlockFirst-eq$true-and$AllowUnlockLowPotential)
-        if($r.rarity-ne 5-or-not$lockAllowed-or$r.discard-ne$false-or-not(Test-LiveMarkLocation $r.location $AllowEquippedDiscard)-or$Decision.verified-ne$true){throw '当前遗器受保护或评分未核实。'}
+        if($r.rarity-ne 5-or-not$lockAllowed-or$r.discard-ne$false-or-not(Test-LiveMarkLocation $r.location ($AllowEquippedDiscard-and$Request.optimize-ne$true))-or$Decision.verified-ne$true){throw '当前遗器受保护或评分未核实。'}
         $o=$Decision.observation;$potential=if($o.level-eq 15){$Decision.currentScore}else{$Decision.averagePotential}
         if($null-eq$o.level-or$o.level-lt 0-or$o.level-gt 15-or$o.level-ne[Math]::Floor([double]$o.level)-or-not(Test-LiveNumber $potential)-or[double]::IsNaN([double]$potential)-or[double]::IsInfinity([double]$potential)-or[double]$potential-lt 0-or[double]$potential-ge 80){throw '仅允许标记未满级平均潜力或满级当前分低于 80 的遗器。'}
     }

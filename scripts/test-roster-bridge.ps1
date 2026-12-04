@@ -81,4 +81,13 @@ foreach($upgrade in @($false,$true)){
 }
 $result=Save-ManualRoster @{ids=@()}
 Assert ($result.state-eq'empty'-and(Get-AccountRoster).characters.Count-eq 0) 'Clearing checkboxes removes saved characters'
+$start.optimize=$true;$start.upgrade=$false
+Bad {Start-LiveWorker $start} 'An empty optimization selection cannot launch a worker'
+Bad {Save-OptimizationRoster @{ids=@('1514')}} 'A profile without supported weights is rejected'
+Bad {Save-OptimizationRoster @{ids=@('1511','1511')}} 'Duplicate optimization choices are rejected'
+Save-OptimizationRoster @{ids=@('1511','1217b1','1301')} | Out-Null
+Assert (((Get-OptimizationRoster).ids-join',')-ceq'1511,1217b1,1301'-and(Get-AccountRoster).characters.Count-eq 0) 'Saved choices include exact profiles and do not require account roster membership'
+Start-LiveWorker $start | Out-Null
+$plan=ConvertFrom-Json (Read-LiveFile (Join-Path $markerJob.directory 'plan.json'))
+Assert ($plan.optimize-and$plan.upgrade-and-not$plan.allowEquippedDiscard-and($plan.characters.id-join',')-ceq'1511,1217b1,1301') 'The actual worker uses only saved profiles and applies equipped protection'
 Write-Output ('Manual roster persistence and game preview gate passed: '+$checks+' checks; no native game input.')

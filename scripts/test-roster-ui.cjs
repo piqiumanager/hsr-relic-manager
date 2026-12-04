@@ -12,7 +12,7 @@ fs.mkdirSync(screenshots,{recursive:true});
   await page.addInitScript(()=>{
    let cfg;
    Object.defineProperty(globalThis,'LOCAL_CONFIG',{configurable:true,get:()=>cfg,set:v=>{
-    cfg={...v,bagReady:false,roster:JSON.parse(localStorage.getItem('test-five-stars')||'null')};
+    cfg={...v,bagReady:false,roster:JSON.parse(localStorage.getItem('test-five-stars')||'null'),optimizationRoster:JSON.parse(localStorage.getItem('test-optimization')||'null')};
    }});
   });
   const data=JSON.parse(fs.readFileSync(path.join(root,'source/data.json'),'utf8'));
@@ -36,6 +36,11 @@ fs.mkdirSync(screenshots,{recursive:true});
     assert.ok(ids.every(id=>stored.characters.some(character=>character.id===id)));
     stored={...stored,discardIds:ids};
     return reply(stored);
+   }
+   if(endpoint==='/api/roster/optimization'){
+    const ids=body().ids;
+    assert.deepEqual(ids.sort(),['1217b1','1301','1511']);
+    return reply({ids});
    }
    if(endpoint==='/api/live/start'){
     const request=body();
@@ -127,9 +132,8 @@ fs.mkdirSync(screenshots,{recursive:true});
   assert.equal(await page.locator('#rosterForm input[type=checkbox]').count(),4);
   await page.locator('#clearDiscard').click();
   assert.equal(await page.locator('#saveRosterBtn').isDisabled(),true);
-  await page.locator('#pickElation').click();
-  assert.equal(await page.locator('#rosterForm input:checked').count(),2);
-  await page.locator('#rosterForm input[value="1506"]').uncheck();
+  assert.equal(await page.getByRole('button',{name:'勾选欢愉'}).count(),0);
+  await page.locator('#rosterForm input[value="1511"]').check();
   await page.locator('#saveRosterBtn').click();
   await page.waitForFunction(()=>RelicDesk.result?.profileCount===1);
   assert.match(await page.locator('#rosterSummaryBtn').innerText(),/弃置角色 · 已选 1 位/);
@@ -147,7 +151,31 @@ fs.mkdirSync(screenshots,{recursive:true});
   await page.locator('#saveRosterBtn').click();
   await page.waitForFunction(()=>RelicDesk.roster===null);
   assert.equal(await page.locator('#markBtn').isDisabled(),true);
+  await page.evaluate(()=>localStorage.removeItem('test-five-stars'));
+  await page.locator('#optimizeModeBtn').click();
+  assert.equal(await page.locator('#markBtn').isDisabled(),true);
+  await page.locator('#rosterSummaryBtn').click();
+  assert.equal(await page.locator('#dialogTitle').innerText(),'选择评分角色');
+  assert.equal(await page.locator('#rosterForm input:checked').count(),0);
+  await page.locator('#rosterSearch').fill('加拉赫');
+  await page.locator('#rosterForm input[value="1301"]').check();
+  await page.locator('#rosterSearch').clear();
+  await page.locator('#rosterForm input[value="1217b1"]').check();
+  await page.locator('#rosterForm input[value="1511"]').check();
+  await page.locator('#saveRosterBtn').click();
+  await page.waitForFunction(()=>RelicDesk.result?.profileCount===3&&!document.getElementById('markBtn').disabled);
+  assert.ok(await page.evaluate(()=>RelicDesk.result.rows.every(row=>row.scores.every(score=>['1217b1','1301','1511'].includes(score.id)))));
+  await page.locator('#markBtn').click();
+  await page.waitForFunction(()=>document.getElementById('phase').textContent==='已完成'&&!document.getElementById('markBtn').disabled);
+  assert.ok(calls.some(x=>x.optimize===true&&x.upgrade===true));
+  await page.evaluate(()=>localStorage.setItem('test-optimization',JSON.stringify({ids:['1217b1','1301','1511']})));
+  mode='idle';
+  await page.reload();
+  await page.locator('#optimizeModeBtn').click();
+  await page.waitForFunction(()=>RelicDesk.result?.profileCount===3);
+  await page.locator('#rosterSummaryBtn').click();
+  assert.equal(await page.locator('#rosterForm input:checked').count(),3);
   assert.deepEqual(errors,[]);
-  console.log('Manual roster UI passed: full five-star catalog, search, exact selection, persistence, read-before-start and owned-only scoring. Game input: 0.');
+  console.log('Manual roster and optimization UI passed: full supported catalog, exact mixed selection, persistence, and selected-only scoring. Game input: 0.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

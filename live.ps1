@@ -117,6 +117,7 @@ function Save-LiveEvidence($Bitmap,[string]$Stage){
 function Ask-LiveScore($Observation,[string]$Intent='score'){
     Check-Stop
     $request=@{requestId=[Guid]::NewGuid().ToString('N');relicId=$Observation._uid;observation=$Observation;characters=@($plan.characters);requireOwned=($plan.requireOwned-eq$true);inventoryOnly=($plan.inventoryOnly-eq$true);intent=$Intent;pass=$state.passes;upgrade=($plan.upgrade-eq$true-and-not$PreviewOnly)}
+    if($plan.optimize-eq$true){$request.optimize=$true}
     $request.allowEquippedDiscard=($plan.allowEquippedDiscard-eq$true-and-not$PreviewOnly)
     $script:state.request=$request;[IO.File]::WriteAllText((Join-Path $JobDirectory 'request.json'),(ConvertTo-Json $request -Depth 20 -Compress),$utf8)
     if($plan.inventoryOnly-eq$true){
@@ -263,6 +264,11 @@ function Upgrade-LiveRelic($Initial,[int]$RecordIndex){
       $answer=Read-AfterEnhancement $expected $target;$script:state.lastDecision=$answer.reason
       $script:state.confirmedSteps++;$script:records[$RecordIndex]=$answer.raw
       [IO.File]::AppendAllText((Join-Path $JobDirectory 'enhancements.jsonl'),(ConvertTo-Json @{index=$state.scanned;from=$expected.level;to=$target;observation=$answer.observation;action=$answer.action} -Depth 15 -Compress)+"`n",$utf8)
+      if($plan.optimize-eq$true-and$answer.action-eq'skip'){
+        $script:state.skipped++;$script:state.pending++
+        Save-Snapshot;Save-State 'running' ('已核实强化至 +'+$target+'，'+$answer.reason+'。')
+        return
+      }
       Save-Snapshot;Save-State 'running' ('已核实强化至 +'+$target+'，平均潜力 '+[Math]::Round($answer.averagePotential,1)+'，当前分 '+[Math]::Round($answer.currentScore,1)+'。')
     }
     throw '强化步骤超过五次，已停止。'
@@ -344,6 +350,7 @@ try{
     if(Test-Path -LiteralPath $stopPath){throw(New-Object OperationCanceledException('已停止现场扫描。'))}
     $plan=ConvertFrom-Json ([IO.File]::ReadAllText($PlanPath,$utf8))
     if(($plan.upgrade-eq$true)-ne[bool]$Upgrade){throw '强化任务参数不一致。'}
+    if($plan.optimize-eq$true){$state.optimize=$true}
     Add-Type -AssemblyName System.Drawing;Add-Type -AssemblyName System.Windows.Forms
     Add-Type -Path (Join-Path $base 'marker-native.cs') -ReferencedAssemblies System.Drawing,System.Windows.Forms
     . (Join-Path $base 'marker-core.ps1');. (Join-Path $base 'layout-1080.ps1');. (Join-Path $base 'upgrade-core.ps1');. (Join-Path $base 'enhancement-actions.ps1');. (Join-Path $base 'roster-core.ps1');. (Join-Path $base 'roster-menu.ps1');. (Join-Path $base 'roster-navigation.ps1')

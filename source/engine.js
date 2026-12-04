@@ -94,10 +94,21 @@ globalThis.RelicEngine = (() => {
     return {id:profile.id,name:profile.name,current:score.current,average:score.average,best:score.best,worst:score.worst,reroll:score.rerollAvg,setRecommended:profile.sets.includes(relic.set),mainRecommended:meta.parts[relic.part]?.includes(relic.main.stat)||false};
   }
   function targets(imported,settings){
+    if(settings.optimize===true&&settings.scope==='selected'){
+      return [...new Set(settings.selected)].map(id=>{
+        const profile=optimizationProfile(id);
+        if(!profile)throw Error('所选角色缺少评分资料，请重新勾选。');
+        return profile;
+      });
+    }
     let ids=Object.keys(D.profiles).filter(id=>!D.profiles[id+'b1']);
     if(settings.scope==='owned')ids=imported.owned.filter(id=>D.profiles[id]);
     if(settings.scope==='selected')ids=settings.selected.filter(id=>D.profiles[id]);
     return [...new Set(ids)].map(id=>D.profiles[id]);
+  }
+  function optimizationProfile(id){return D.profiles[id]||D.optimizationProfiles?.[id];}
+  function optimizationSettings(ids){
+    return cleanupSettings({scope:'selected',selected:ids,optimize:true});
   }
   function settingsValid(s){
     const c={...DEFAULTS,...s};
@@ -107,7 +118,7 @@ globalThis.RelicEngine = (() => {
   }
   async function analyze(imported,settings,onProgress=()=>{}){
     const cfg=settingsValid(settings),profiles=targets(imported,cfg);
-    if(!profiles.length)throw Error(cfg.scope==='owned'?'导出文件中没有可评估的已拥有五星角色，请选择“全部五星”或手动选择角色。':'请至少选择一位五星角色。');
+    if(!profiles.length)throw Error(cfg.scope==='owned'?'导出文件中没有可评估的已拥有五星角色，请选择“全部五星”或手动选择角色。':'请至少选择一位评分角色。');
     const metas=profiles.map(p=>metadata(p,cfg.overrides?.[p.id]));
     const missing=cfg.scope==='all'?imported.rosterUnknown:cfg.scope==='owned'?imported.owned.filter(id=>D.charNames[id]?.rarity===5&&!D.profiles[id]):[];
     const rows=[];
@@ -115,7 +126,7 @@ globalThis.RelicEngine = (() => {
       const r=imported.relics[i];let scores=[];
       if(!(r.scoringIssues??r.issues).length)for(let j=0;j<profiles.length;j++){const v=evaluate(r,profiles[j],metas[j]);if(v)scores.push(v);}
       const rank=s=>r.enhance===15?s.current:s.average;
-      scores.sort((a,b)=>rank(b)-rank(a)||b.best-a.best);
+      scores.sort((a,b)=>rank(b)-rank(a)||(cfg.optimize?Number(b.setRecommended)-Number(a.setRecommended):0)||b.best-a.best);
       let best=scores[0]||null;
       const qualifies=scores.filter(s=>r.enhance===15?s.current>=cfg.current:s.average>=cfg.average&&s.best>=cfg.best);
       if(qualifies.length)best=qualifies[0];
@@ -124,6 +135,8 @@ globalThis.RelicEngine = (() => {
       else if(r.issues.length){status='review';reasons.push(...r.issues);}
       else if(!scores.length){status='review';reasons.push('所选角色没有可用的评分权重');}
       else if(qualifies.length){status=r.enhance===15?'keep':'upgrade';const q=qualifies[0];reasons.push(`${q.name}：${r.enhance===15?'当前 '+q.current.toFixed(1):'平均潜力 '+q.average.toFixed(1)+(cfg.cleanupOnlyUnfinished?'，达到 80':'，上限 '+q.best.toFixed(1))}`);}
+      else if(cfg.optimize&&scores.length!==profiles.length){status='review';reasons.push('部分所选角色无法评分，待复核');}
+      else if(cfg.optimize){reasons.push(r.enhance===15?'所选角色当前分均低于 80':'所选角色平均满级潜力均低于 80');}
       else {reasons.push(cfg.cleanupOnlyUnfinished?'所有目标五星角色的平均满级潜力均低于 80':r.enhance===15?`所有目标五星角色当前评分均低于 ${cfg.current}`:`没有目标五星角色同时达到平均 ${cfg.average}、上限 ${cfg.best}`);}
       if(status==='discard'&&cfg.considerReroll&&r.enhance===15&&!r.substats.every(s=>s.rollsKnown)){status='review';reasons.push('缺少强化次数，无法准确计算重掷潜力');}
       if(status==='discard'&&cfg.considerReroll&&scores.some(s=>s.reroll>=cfg.average)){status='review';reasons.push('重掷潜力较高，单独复核');}
@@ -195,5 +208,5 @@ globalThis.RelicEngine = (() => {
     if(!candidates.length)throw Error('没有可自动标记的候选：已锁定、已装备、状态不明或已弃置的遗器不会再次点击。');
     return {schema:'hsr-marker-plan-v1',captureId:imported.captureId,createdAt:new Date().toISOString(),candidates,inventoryCount:list(imported.root.relics).length,total:candidates.reduce((n,x)=>n+x.count,0),skips,allowSalvage:false};
   }
-  return{PARTS,STAT_ZH,PRESETS,DEFAULTS,parse,analyze,evaluate,metadata,targets,status,exportResults,demo,settingsValid,cleanupSettings,markerFingerprint,buildMarkPlan,universalProtection};
+  return{PARTS,STAT_ZH,PRESETS,DEFAULTS,parse,analyze,evaluate,metadata,targets,status,exportResults,demo,settingsValid,cleanupSettings,optimizationProfile,optimizationSettings,markerFingerprint,buildMarkPlan,universalProtection};
 })();

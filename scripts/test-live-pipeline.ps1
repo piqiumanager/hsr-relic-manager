@@ -138,6 +138,18 @@ Assert (Run-Case) 'Stop after unlocking a high-potential relic is honored'
 Assert ($state.state-eq'stopped'-and$confirmations-eq 0-and[RelicNative]::Marks-eq 0) 'Cancellation after high unlock cannot spend materials or discard'
 Reset-Case 'becomes-low' $fixture.low[0] $true;$script:sequence=$fixture.low
 Assert (-not(Run-Case)-and($targets-join',')-eq'3,6'-and$state.confirmedSteps-eq 2-and$state.marked-eq 1-and[RelicNative]::Marks-eq 1) 'Actual scoring turns a +6 into discard and stops all further upgrades'
+foreach($mode in @('high','low')){
+    $chosenSequence=@($fixture.chosen.$mode)
+    Reset-Case ('chosen-'+$mode) $chosenSequence[0] $true
+    $script:sequence=$chosenSequence
+    $script:plan.optimize=$true;$script:plan.requireOwned=$true
+    $script:plan.characters=$fixture.chosen.characters
+    $script:plan.allowEquippedDiscard=$false;$script:markerJob.allowEquippedDiscard=$false
+    Assert (-not(Run-Case)) ('Manually chosen role set completes: '+$lastError)
+    $verifiedStages=@($chosenSequence | Select-Object -Skip 1 | ForEach-Object {$_.level})
+    Assert (($targets-join',')-eq($verifiedStages-join',')-and$state.confirmedSteps-eq$verifiedStages.Count) ('Selected profiles are used at every checkpoint: '+$mode)
+    Assert ($(if($mode-eq'high'){$state.kept-eq 1-and$physical.level-eq 15-and[RelicNative]::Marks-eq 0}else{$state.marked-eq 1-and[RelicNative]::Marks-eq 1-and$physical.level-lt 15})) ('Verified action at the final checkpoint: '+$mode)
+}
 Reset-Case 'read-back-fallback' $fixture.low[0] $true;$script:sequence=$fixture.low
 Assert (-not(Run-Case)-and($targets-join',')-eq'3,6'-and$state.confirmedSteps-eq 2-and[RelicNative]::Marks-eq 1) 'A decreasing OCR value triggers a fresh alternate read, with no duplicate +3 or premature mark'
 Assert ($records[0].numericMode-eq 1-and$records[0].discard) 'The verified alternate reading is reused to confirm the discard mark'

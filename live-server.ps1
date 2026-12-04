@@ -4,17 +4,22 @@
     foreach($key in @('current','average','best')){if($null-eq$Body.settings.$key-or[double]$Body.settings.$key-lt 0-or[double]$Body.settings.$key-gt 100){throw '评分门槛无效。'}}
     $Body.settings.current=80;$Body.settings.average=80;$Body.settings.best=0
     $inventoryOnly=$Body.previewOnly-eq$true
-    $upgrading=$Body.upgrade-eq$true-and-not$inventoryOnly
+    $optimize=$Body.optimize-eq$true-and-not$inventoryOnly
+    $upgrading=($Body.upgrade-eq$true-or$optimize)-and-not$inventoryOnly
     $characters=@()
     $scopedDiscard=$false
     if(-not$inventoryOnly){
-        $roster=Get-AccountRoster
         $data=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $base 'source/data.json'),$utf8))
-        Assert-AccountRoster $roster $data|Out-Null
-        $characters=@($roster.characters)
-        if(-not$upgrading-and$roster.PSObject.Properties['discardIds']){
-            $characters=@(Get-DiscardCharacters $roster.discardIds $roster)
-            $scopedDiscard=$true
+        if($optimize){
+            $characters=@(Get-OptimizationCharacters (Get-OptimizationRoster).ids $data)
+        }else{
+            $roster=Get-AccountRoster
+            Assert-AccountRoster $roster $data|Out-Null
+            $characters=@($roster.characters)
+            if(-not$upgrading-and$roster.PSObject.Properties['discardIds']){
+                $characters=@(Get-DiscardCharacters $roster.discardIds $roster)
+                $scopedDiscard=$true
+            }
         }
         $uid = [string]$script:liveBag.uid
         if ($uid -notmatch '^\d{8,10}$') { $uid = (Get-SavedCapture).uid }
@@ -25,7 +30,8 @@
     $Body.settings.scope='owned'
     $profile=@{settings=$Body.settings;characters=$characters;requireOwned=(-not$inventoryOnly);inventoryOnly=$inventoryOnly;maxMarks=$ValidationMarks;unfinishedOnly=$false;averageThreshold=80;currentThreshold=80;allowUnlockLowPotential=(-not$inventoryOnly);upgrade=$upgrading}
     if(-not$inventoryOnly){
-        $profile.allowEquippedDiscard=-not$scopedDiscard
+        $profile.allowEquippedDiscard=-not($scopedDiscard-or$optimize)
+        $profile.optimize=$optimize
         $profile.accountUid=$uid
         $profile.gameSession=$session
         $profile.rosterDigest=Get-RosterDigest '' $characters
@@ -35,7 +41,7 @@
     $file=Join-Path $dir 'plan.json'
     [IO.File]::WriteAllText($file,(Json $profile),$utf8)
     $args='-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "'+(Join-Path $base 'live.ps1')+'" -JobDirectory "'+$dir+'" -PlanPath "'+$file+'" -DataRoot "'+$dataBase+'"'
-    if($Body.previewOnly){$args+=' -PreviewOnly'};if($Body.upgrade-eq$true-and-not$Body.previewOnly){$args+=' -Upgrade'}
+    if($inventoryOnly){$args+=' -PreviewOnly'};if($upgrading){$args+=' -Upgrade'}
     $p=Start-GameWorker $args
     if($inventoryOnly){$script:liveBag=$null}
     else{$script:liveBag=@{session=$session;uid=$uid}}

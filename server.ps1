@@ -380,7 +380,7 @@ try {
                 Send-Response $stream 403 (Json @{error='无效主机'})
             } elseif ($route -eq '/' -and $method -eq 'GET') {
                 $html = [System.IO.File]::ReadAllText($pagePath, $utf8)
-                $config = '<script>globalThis.LOCAL_CONFIG={token:"' + $token + '",appearance:'+(Json (Get-Appearance))+',roster:'+(Json (Get-AccountRoster))+',bagReady:'+(Json ([bool]$script:liveBag))+'};</script>'
+                $config = '<script>globalThis.LOCAL_CONFIG={token:"' + $token + '",appearance:'+(Json (Get-Appearance))+',roster:'+(Json (Get-AccountRoster))+',optimizationRoster:'+(Json (Get-OptimizationRoster))+',bagReady:'+(Json ([bool]$script:liveBag))+'};</script>'
                 $html = $html.Replace('<script>', $config + '<script>')
                 Send-Response $stream 200 $html 'text/html; charset=utf-8'
             } elseif ($route -eq '/favicon.ico') {
@@ -400,6 +400,8 @@ try {
                     try{Send-Response $stream 200 (Json (Save-ManualRoster (ConvertFrom-Json $request.body)))}catch{Send-Response $stream 400 (Json @{error=$_.Exception.Message})}
                 } elseif ($route -eq '/api/roster/discard' -and $method -eq 'POST') {
                     try{Send-Response $stream 200 (Json (Save-DiscardRoster (ConvertFrom-Json $request.body)))}catch{Send-Response $stream 400 (Json @{error=$_.Exception.Message})}
+                } elseif ($route -eq '/api/roster/optimization' -and $method -eq 'POST') {
+                    try{Send-Response $stream 200 (Json (Save-OptimizationRoster (ConvertFrom-Json $request.body)))}catch{Send-Response $stream 400 (Json @{error=$_.Exception.Message})}
                 } elseif ($route -eq '/api/appearance' -and $method -eq 'GET') {
                     Send-Response $stream 200 (Json (Get-Appearance))
                 } elseif ($route -eq '/api/appearance' -and $method -eq 'POST') {
@@ -434,7 +436,7 @@ try {
                     if($script:markerJob){[IO.File]::WriteAllText((Join-Path $script:markerJob.directory 'stop'),'stop',$utf8)}
                     Send-Response $stream 200 (Json @{state='stopping';message='已请求停止，脚本会在下一次输入前停下。'})
                 } elseif ($route -eq '/api/health' -and $method -eq 'GET') {
-                    Send-Response $stream 200 (Json @{state='ok';version='1.6.9';capture='Reliquary v0.20.0';scoring='Fribbels';marker='Chinese Windows OCR'})
+                    Send-Response $stream 200 (Json @{state='ok';version='1.7.0';capture='Reliquary v0.20.0';scoring='Fribbels';marker='Chinese Windows OCR'})
                 } elseif ($route -eq '/api/exit' -and $method -eq 'POST') {
                     Send-Response $stream 200 (Json @{state='closing'})
                     if($script:markerJob){[IO.File]::WriteAllText((Join-Path $script:markerJob.directory 'stop'),'stop',$utf8)}
