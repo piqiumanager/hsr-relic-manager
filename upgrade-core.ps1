@@ -2,7 +2,7 @@
 function Find-UpgradeControl($Lines,[string[]]$Texts,$Region,$Exclude=$null){
     $wanted=@($Texts|ForEach-Object{Normalize-MarkerText $_});$found=@()
     foreach($line in $Lines){
-        $parts=if($line.words){@($line.words)}else{@($line)}
+        $parts=@(if($line.words){$line.words}else{$line})
         for($i=0;$i-lt$parts.Count;$i++){
             $text='';$left=[double]$parts[$i].x;$top=[double]$parts[$i].y;$right=$left;$bottom=$top
             for($j=$i;$j-lt[Math]::Min($parts.Count,$i+16);$j++){

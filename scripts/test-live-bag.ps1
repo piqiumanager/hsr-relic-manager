@@ -72,7 +72,7 @@ function Reset-Case($name,$items,[bool]$upgrade=$false){
  foreach($r in $bag){[RelicNative]::Locks[$r.testKey]=($r.lock-eq$true);[RelicNative]::Discarded[$r.testKey]=($r.discard-eq$true);[RelicNative]::Rarity[$r.testKey]=$r.rarity}
 }
 function Item($raw,$key){$r=Clone $raw;$r|Add-Member -NotePropertyName testKey -NotePropertyValue $key;return $r}
-function Run-Case {try{Invoke-LiveTraversal;return $false}catch{Save-LiveFailure $_|Out-Null;Write-Host ('Model stopped: '+$_.Exception.Message);return $true}}
+function Run-Case($Order=$null){try{Invoke-LiveTraversal $Order;return $false}catch{Save-LiveFailure $_|Out-Null;Write-Host ('Model stopped: '+$_.Exception.Message);return $true}}
 & $Node (Join-Path $root 'scripts/live-fixture-bridge.cjs') --generate;if($LASTEXITCODE-ne 0){throw 'Fixture creation failed'}
 $fixture=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $root 'work/live-pipeline-fixtures.json'),$utf8))
 $psi=New-Object Diagnostics.ProcessStartInfo;$psi.FileName=$Node;$psi.Arguments='"'+(Join-Path $root 'scripts/live-stress-bridge.cjs')+'"';$psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.WindowStyle=[Diagnostics.ProcessWindowStyle]::Hidden;$psi.RedirectStandardInput=$true;$psi.RedirectStandardOutput=$true;$psi.StandardOutputEncoding=$utf8
@@ -90,8 +90,10 @@ try{
   18{$r=Item $fixture.high[-2] ('bag-'+$i)}
   19{$r=Item $fixture.high[0] ('bag-'+$i)}
  };$items.Add($r)}
- Reset-Case ('mixed-duplicates-'+$BagCount) $items.ToArray()
- Assert (-not(Run-Case)) 'The full 3000-relic simulation traverses successfully'
+ $ordered=@($items.ToArray() | Sort-Object level,testKey)
+ Reset-Case ('mixed-duplicates-'+$BagCount) $ordered
+ $order=@{first=0;last=$null}
+ Assert (-not(Run-Case $order)-and$order.last-eq 15) 'The full bag is visited in increasing level order from +0 to +15'
  Assert ($state.state-eq'partial'-and$state.scanned-eq$BagCount-and[RelicNative]::Visits.Count-eq$BagCount) 'Every physical slot is visited, including the three-cell final row'
  Assert ($state.marked-eq($BagCount/20*13)-and$state.unlocked-eq($BagCount/20*6)-and[RelicNative]::Marks-eq($BagCount/20*13)-and[RelicNative]::Unlocks-eq($BagCount/20*6)) 'Eligible low items are unlocked and marked while worn +15 relics are protected'
  Assert ($state.equippedLow-eq($BagCount/20)-and$state.unrecognized-eq($BagCount/20)-and$state.confirmedSteps-eq 0) 'Equipped low items are reported and cleanup leaves unrecognized relics and materials alone'

@@ -2,7 +2,7 @@
 
 Windows 简体中文客户端的遗器整理工具。按你勾选的五星角色使用 Fribbels 权重评分，低分自动解锁并标记弃置，分解由玩家确认。
 
-**[下载 v1.7.4 测试版：EXE＋中文说明](https://github.com/piqiumanager/hsr-relic-manager/releases/download/v1.7.4/hsr-relic-manager-v1.7.4-windows.zip)** · [发布页](https://github.com/piqiumanager/hsr-relic-manager/releases/tag/v1.7.4)
+**[下载 v1.7.5 测试版：EXE＋中文说明](https://github.com/piqiumanager/hsr-relic-manager/releases/download/v1.7.5/hsr-relic-manager-v1.7.5-windows.zip)** · [发布页](https://github.com/piqiumanager/hsr-relic-manager/releases/tag/v1.7.5)
 
 ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 Python、Node 或另下素材。
 
@@ -34,6 +34,8 @@ ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 
 已有当前账号的背包时，重新打开工具可以直接开始筛选或强化。任务会核对游戏里的 UID，确认账号一致后才操作遗器。
 
 ## 筛选与强化
+
+每次现场筛选和强化都按遗器等级从低到高处理。有 +0 时从 +0 开始，任务重试或强化导致背包重排后也会核对顺序。
 
 - 未满级看平均满级潜力，**低于 80 标记弃置**；已锁定的先解锁，再核验标记。
 - **所有 +15 保留**，当前分用于评分和替换建议。

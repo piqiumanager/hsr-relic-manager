@@ -63,6 +63,118 @@ function Open-LiveRelicTab {
     }
     throw '背包已经打开，但未能确认进入“遗器”页。'
 }
+function Read-LiveSortCaption {
+    Check-Stop
+    $frame=[RelicNative]::Capture($window)
+    try{
+        $lines=Read-RosterMappedRegion $frame $layout.sortCaption 'relic-sort-caption'
+        $caption=Normalize-MarkerText (($lines|ForEach-Object{$_.text})-join'')
+        if($caption-in @('等级','稀有度','获得时间','获取时间','获得日期','获取日期')){return $caption}
+        throw '未识别到遗器排序栏。'
+    }finally{$frame.Dispose()}
+}
+function Set-LiveLevelSort {
+    if((Read-LiveSortCaption)-eq '等级'){return}
+    Check-Stop
+    [RelicNative]::ClickVerifiedControl($window,$layout.sortMethod[0],$layout.sortMethod[1])
+    Start-Sleep -Milliseconds 300
+    $frame=[RelicNative]::Capture($window)
+    try{
+        $lines=Read-RosterMappedRegion $frame $layout.sortMenu 'relic-sort-menu'
+        $option=Find-UpgradeControl $lines @('等级') $layout.sortMenu
+        $other=Find-UpgradeControl $lines @('稀有度') $layout.sortMenu
+        if(-not$option-or-not$other){throw '未能核实遗器排序菜单中的“等级”选项。'}
+    }finally{$frame.Dispose()}
+    Check-Stop
+    [RelicNative]::ClickVerifiedControl($window,$option.cx,$option.cy)
+    Start-Sleep -Milliseconds 300
+    if((Read-LiveSortCaption)-ne '等级'){throw '未能切换到遗器等级排序。'}
+}
+function Move-LiveInventoryToStart {
+    Check-Stop
+    [RelicNative]::ScrollToTop($window,700,450)
+    [RelicNative]::ClickGrid($window,$layout.first[0],$layout.first[1])
+    Start-Sleep -Milliseconds 350
+}
+function Read-LiveLevelFromFrame($Frame){
+    $rect=$layout.selectedLevel
+    $crop=[RelicNative]::Crop($Frame,$rect.x,$rect.y,$rect.width,$rect.height)
+    try{
+        $font=New-Object Drawing.Font('Microsoft YaHei UI',50,[Drawing.FontStyle]::Regular,[Drawing.GraphicsUnit]::Pixel)
+        try{
+            foreach($threshold in @(210,180)){
+                $digits=[RelicNative]::NumericOcrImage($crop,$threshold)
+                try{
+                    # Windows OCR can return no result for an isolated +0. Supply a fixed label beside the actual digits.
+                    $image=New-Object Drawing.Bitmap(($digits.Width+137),$digits.Height)
+                    try{
+                        $graphics=[Drawing.Graphics]::FromImage($image)
+                        try{
+                            $graphics.Clear([Drawing.Color]::White)
+                            $graphics.DrawString('等级',$font,[Drawing.Brushes]::Black,16,60)
+                            $graphics.DrawImageUnscaled($digits,137,0)
+                        }finally{$graphics.Dispose()}
+                        $file=Join-Path $JobDirectory ('sort-start-level-'+$threshold+'.png')
+                        $image.Save($file,[Drawing.Imaging.ImageFormat]::Png)
+                        $level=Get-LiveDisplayedLevel (Read-MarkerOcr $file)
+                        if($null-ne$level){return $level}
+                    }finally{$image.Dispose()}
+                }finally{$digits.Dispose()}
+            }
+        }finally{$font.Dispose()}
+    }finally{$crop.Dispose()}
+    throw '未能读出第一件遗器的强化等级。'
+}
+function Read-LiveStartingLevel {
+    Check-Stop
+    $frame=[RelicNative]::Capture($window)
+    try{return Read-LiveLevelFromFrame $frame}
+    finally{$frame.Dispose()}
+}
+function Capture-LiveSortArrow {
+    Check-Stop
+    $frame=[RelicNative]::Capture($window);$rect=$layout.sortArrow
+    try{return [RelicNative]::Crop($frame,$rect.x,$rect.y,$rect.width,$rect.height)}
+    finally{$frame.Dispose()}
+}
+function Switch-LiveSortDirection {
+    $before=Capture-LiveSortArrow
+    $after=$null
+    try{
+        Check-Stop
+        [RelicNative]::ClickVerifiedControl($window,$layout.sortDirection[0],$layout.sortDirection[1])
+        Start-Sleep -Milliseconds 300
+        if((Read-LiveSortCaption)-ne '等级'){throw '切换方向后未能确认遗器等级排序。'}
+        Move-LiveInventoryToStart
+        $after=Capture-LiveSortArrow
+        if([RelicNative]::Difference($before,$after)-lt 1.5){throw '未能确认遗器排序方向已切换。'}
+    }finally{
+        if($after){$after.Dispose()}
+        $before.Dispose()
+    }
+}
+function Initialize-LiveInventoryPass([switch]$LowestFirst){
+    Check-Stop
+    $frame=[RelicNative]::Capture($window)
+    try{$state.inventoryCount=Get-LiveInventoryCount (Read-Region $frame @{x=1490;y=30;width=360;height=65} 'count')}
+    finally{$frame.Dispose()}
+    if($state.inventoryCount-eq 0){return}
+    if($LowestFirst){Set-LiveLevelSort}
+    Move-LiveInventoryToStart
+    if(-not$LowestFirst){return}
+    $first=Read-LiveStartingLevel
+    # +0 is already the minimum. With only one item there is no ordering choice.
+    if($first-gt 0-and$state.inventoryCount-gt 1){
+        Switch-LiveSortDirection
+        $reversed=Read-LiveStartingLevel
+        if($reversed-le$first){$first=$reversed}
+        else{
+            Switch-LiveSortDirection
+            if((Read-LiveStartingLevel)-ne$first){throw '切换方向后遗器起点不一致。'}
+        }
+    }
+    return @{first=$first;last=$null}
+}
 function ConvertTo-OcrDataUrl($Bitmap){
     $stream=New-Object IO.MemoryStream
     try{$Bitmap.Save($stream,[Drawing.Imaging.ImageFormat]::Png);return 'data:image/png;base64,'+[Convert]::ToBase64String($stream.ToArray())}
@@ -280,7 +392,7 @@ function Upgrade-LiveRelic($Initial,[int]$RecordIndex){
     }
     throw '强化步骤超过五次，已停止。'
 }
-function Process-LiveRecord($Raw){
+function Process-LiveRecord($Raw,$LevelOrder){
     if($Raw){
       $answer=Ask-LiveScore $Raw
       if($plan.loadout-eq$true-and$answer.verified-ne$true){
@@ -295,6 +407,7 @@ function Process-LiveRecord($Raw){
           if($answer.verified-eq$true){$Raw=$retryRaw;break}
         }
       }
+      Assert-LiveInventoryLevel $LevelOrder $answer $state.scanned
       $script:records.Add($answer.raw)
       if($answer.verified-ne$true){$script:state.unrecognized++}
       $script:state.lastDecision=$answer.reason
@@ -338,7 +451,7 @@ function Save-LiveFailure($ErrorRecord,[bool]$WillRetry=$false){
     return 1
 }
 
-function Invoke-LiveTraversal {
+function Invoke-LiveTraversal($LevelOrder){
     try{
     $script:records=New-Object 'Collections.Generic.List[object]';$previousGrid=$null;$previousHash='';$started=Get-Date
     for($i=0;$i-lt$state.inventoryCount;$i++){
@@ -352,7 +465,7 @@ function Invoke-LiveTraversal {
         $raw=$null
         if($five){try{$raw=Read-Selected $b $state.scanned}catch{$state.unrecognized++;[IO.File]::AppendAllText((Join-Path $JobDirectory 'recognition-errors.jsonl'),(ConvertTo-Json @{index=$state.scanned;message=$_.Exception.GetBaseException().Message} -Compress)+"`n",$utf8);if($state.unrecognized-le 8){foreach($name in @('panel','subs','main-label')){$file=Join-Path $JobDirectory ($name+'.png');if(Test-Path -LiteralPath $file){Copy-Item -LiteralPath $file -Destination (Join-Path $JobDirectory ('unrecognized-'+$state.scanned+'-'+$name+'.png')) -Force}}}}}
       }finally{$b.Dispose()}
-      $script:restartTraversal=$false;Process-LiveRecord $raw
+      $script:restartTraversal=$false;Process-LiveRecord $raw $LevelOrder
       if($plan.inventoryOnly-eq$true){
         Save-State 'running' ('已读取背包 '+$state.scanned+'/'+$state.inventoryCount+'，已跳过 '+$state.skipped+'。')
       }else{
@@ -364,8 +477,7 @@ function Invoke-LiveTraversal {
         # Enhancement may reorder the inventory and consuming materials changes its count.
         # Restart the pass: marked items and high +15 items are terminal, so no duplicate spending.
         Save-Snapshot;$state.passes++;if($state.passes-gt 3001){throw '强化遍历次数异常，已停止。'}
-        [RelicNative]::ScrollToTop($window,700,450);[RelicNative]::ClickGrid($window,$layout.first[0],$layout.first[1]);Start-Sleep -Milliseconds 350
-        $frame=[RelicNative]::Capture($window);try{$state.inventoryCount=Get-LiveInventoryCount (Read-Region $frame @{x=1490;y=30;width=360;height=65} 'count')}finally{$frame.Dispose()}
+        $LevelOrder=Initialize-LiveInventoryPass -LowestFirst:($null-ne$LevelOrder)
         $script:records.Clear();$state.scanned=0;$state.unrecognized=0;$state.equippedLow=0;$state.pending=0;$state.skipped=0
         if($previousGrid){$previousGrid.Dispose();$previousGrid=$null};$previousHash='';$i=-1;continue
       }
@@ -421,9 +533,8 @@ function Invoke-LivePass {
         Confirm-LiveInventoryAccount $plan.accountUid
     }
     [RelicNative]::ClickGrid($window,$layout.allTab[0],$layout.allTab[1]);Start-Sleep -Milliseconds 300
-    [RelicNative]::ScrollToTop($window,700,450);[RelicNative]::ClickGrid($window,$layout.first[0],$layout.first[1]);Start-Sleep -Milliseconds 350
-    $b=[RelicNative]::Capture($window);try{$state.inventoryCount=Get-LiveInventoryCount (Read-Region $b @{x=1490;y=30;width=360;height=65} 'count')}finally{$b.Dispose()}
-    Invoke-LiveTraversal
+    $levelOrder=Initialize-LiveInventoryPass -LowestFirst:($plan.inventoryOnly-ne$true)
+    Invoke-LiveTraversal $levelOrder
 }
 function Invoke-LiveWithRecovery([scriptblock]$RunPass){
     $retry=0

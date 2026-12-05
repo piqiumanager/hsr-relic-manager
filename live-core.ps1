@@ -44,6 +44,19 @@ function Get-LiveInventoryCount($Lines){
     if($text-match'遗器数量([0-9]{1,4})/3000'){$count=[int]$Matches[1];if($count-gt 3000){throw '遗器数量超过容量，识别无效。'};return $count}
     throw '未识别到遗器总数，请打开遗器背包。'
 }
+function Get-LiveDisplayedLevel($Lines){
+    $text=Normalize-MarkerText (($Lines|ForEach-Object{$_.text})-join'')
+    if($text-match'^等级\+?([0-9]|1[0-5])$'){return [int]$Matches[1]}
+}
+function Assert-LiveInventoryLevel($Order,$Answer,[int]$Index){
+    if($null-eq$Order-or$Answer.verified-ne$true){return}
+    $level=$Answer.observation.level
+    if(-not(Test-LiveNumber $level)){return}
+    if(($Index-eq 1-and$level-ne$Order.first)-or($null-ne$Order.last-and$level-lt$Order.last)){
+        throw '遗器等级顺序发生变化，准备重新从低等级开始核对。'
+    }
+    $Order.last=$level
+}
 function Test-LiveUniversalSpeedProtection($O){
     if([string]$O.set_id-cne'110'-or-not(Test-LiveNumber $O.level)-or$O.level-lt 0-or$O.level-gt 15){return $false}
     if($O.slot-ceq'Feet'-and$O.mainstat-ceq'SPD'){return $true}

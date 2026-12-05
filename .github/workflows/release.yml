@@ -20,7 +20,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: publish-v1.7.4
+  group: publish-v1.7.5
   cancel-in-progress: false
 
 jobs:
@@ -30,7 +30,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      RELEASE_TAG: v1.7.4
+      RELEASE_TAG: v1.7.5
     steps:
       - name: Check out exact source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -110,6 +110,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Appearance persistence tests failed' }
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-layout.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Layout tests failed' }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-live-sort.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Inventory sort regression failed' }
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-marker-core.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Native matching tests failed' }
       - name: Verify complete 3000-item simulated inventory and repeated enhancements
@@ -128,10 +130,10 @@ jobs:
         run: |
           gh release view $env:RELEASE_TAG 2>$null | Out-Null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $env:RELEASE_TAG --target $env:GITHUB_SHA --prerelease --title 'v1.7.4 · 长任务恢复与启动修复' --notes-file docs/RELEASE_NOTES.md
+            gh release create $env:RELEASE_TAG --target $env:GITHUB_SHA --prerelease --title 'v1.7.5 · 遗器从 +0 开始筛选' --notes-file docs/RELEASE_NOTES.md
             if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
           }
-          gh release upload $env:RELEASE_TAG 'dist/hsr-relic-manager-v1.7.4-windows.zip' 'dist/hsr-relic-manager-v1.7.4.exe' 'dist/SHA256SUMS.txt' --clobber
+          gh release upload $env:RELEASE_TAG 'dist/hsr-relic-manager-v1.7.5-windows.zip' 'dist/hsr-relic-manager-v1.7.5.exe' 'dist/SHA256SUMS.txt' --clobber
           if ($LASTEXITCODE -ne 0) { throw 'Asset upload failed' }
           $assets = gh release view $env:RELEASE_TAG --json assets --jq '.assets[].name'
           if ($assets -contains 'default.exe') {
