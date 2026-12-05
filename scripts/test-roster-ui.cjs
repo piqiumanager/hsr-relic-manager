@@ -17,7 +17,7 @@ fs.mkdirSync(screenshots,{recursive:true});
   });
   const data=JSON.parse(fs.readFileSync(path.join(root,'source/data.json'),'utf8'));
   let mode='idle',bag,stored=null,captureState='complete',captureStops=0,failStarting=false,savedBag=false;
-  let loadoutRoster,loadoutStatusCalls=0;
+  let loadoutRoster,loadoutStatusCalls=0,replacementReport,replacementRequests=0;
   const wearing={capturedAt:'2026-12-01T00:00:00.000Z',characters:[{id:'1511',name:'星神★阿哈'}],relics:[{_uid:'template',rarity:5,location:'1511',set_id:'133',slot:'Head',mainstat:'HP',substats:[{key:'SPD',value:2},{key:'DEF',value:19},{key:'CRIT Rate',value:2.9}],level:0,lock:false,discard:false}]};
   await page.route('**/api/**',async route=>{
    const endpoint=new URL(route.request().url()).pathname,body=()=>route.request().postDataJSON(),reply=json=>route.fulfill({json});
@@ -48,7 +48,18 @@ fs.mkdirSync(screenshots,{recursive:true});
    if(endpoint==='/api/loadout/baseline')return reply(wearing);
    if(endpoint==='/api/loadout/inventory')return reply(bag);
    if(endpoint==='/api/loadout/wearing'&&route.request().method()==='POST')return reply(body());
-   if(endpoint==='/api/loadout/run')return reply({baseline:wearing,enhanced:[],state:'complete',scanComplete:true});
+   if(endpoint==='/api/loadout/run')return reply(replacementReport??{baseline:wearing,enhanced:[],state:'complete',scanComplete:true});
+   if(endpoint==='/api/loadout/mark-replaced'){
+    const request=body();
+    assert.equal(request.jobId,replacementReport.jobId);
+    assert.equal(request.pairs.length,1);
+    assert.equal(request.pairs[0].oldId,'original');
+    assert.equal(request.pairs[0].newIndex,0);
+    assert.ok(request.pairs[0].oldScore<request.pairs[0].newScore);
+    if(++replacementRequests===1)return route.fulfill({status:400,json:{error:'请先点击「快速读取背包」获取新穿戴。'}});
+    mode='replacement';
+    return reply({kind:'live',state:'starting',replacementMark:true,targets:1});
+   }
    if(endpoint==='/api/live/start'){
     const request=body();
     assert.equal(request.settings.scope,'owned');
@@ -58,6 +69,11 @@ fs.mkdirSync(screenshots,{recursive:true});
     return reply({kind:'live',state:'starting'});
    }
    if(endpoint==='/api/marker/status'){
+    if(mode==='replacement'){
+     replacementReport.confirmed=[{oldId:'original',newIndex:0}];
+     replacementReport.maxed.replaced=1;
+     return reply({kind:'live',state:'complete',replacementMark:true,marked:1,message:'换下的 +15 已标记 1 件。'});
+    }
     if(mode==='loadout'){
      loadoutStatusCalls++;
      if(loadoutStatusCalls===1)return route.fulfill({status:503,json:{error:'本机服务正在重启'}});
@@ -66,7 +82,10 @@ fs.mkdirSync(screenshots,{recursive:true});
     }
     return reply(mode==='idle'?{state:'idle'}:mode==='boot-failure'?{kind:'live',state:'failed',message:'模拟启动错误'}:{kind:'live',state:'complete',message:'操作完成。'});
    }
-   if(endpoint==='/api/live/snapshot')return reply(mode==='boot-failure'?{state:'partial',ready:true,data:{relics:[]}}:{state:'empty',ready:true});
+   if(endpoint==='/api/live/snapshot'){
+    assert.notEqual(mode,'replacement','Replacement scan does not overwrite the bag export');
+    return reply(mode==='boot-failure'?{state:'partial',ready:true,data:{relics:[]}}:{state:'empty',ready:true});
+   }
    throw Error('Unmocked endpoint: '+endpoint);
   });
   await page.goto(origin);
@@ -213,6 +232,25 @@ fs.mkdirSync(screenshots,{recursive:true});
   await page.waitForFunction(()=>document.getElementById('dialogTitle').textContent.includes('新 +15'));
   assert.match(await page.locator('#dialogBody').innerText(),/全背包已核对/);
   assert.match(await page.locator('#dialogBody').innerText(),/可替换 0 件/);
+  await page.locator('#closeDialog').click();
+  const slot={rarity:5,set_id:'115',slot:'Head',level:15,mainstat:'HP',mainstat_value:705,lock:false,discard:false};
+  const stats=entries=>entries.map(([key,value])=>({key,value}));
+  const original={...slot,_uid:'original',location:'1501',substats:stats([['ATK',55],['SPD',6],['CRIT DMG',5.1],['DEF',16]])};
+  const final={...slot,_uid:'trained',location:'',substats:stats([['ATK%',4.3],['ATK',21],['CRIT Rate',16.2],['CRIT DMG',12.9]])};
+  replacementReport={
+   jobId:'live-20261205-010203-deadbeef',reportCompletedAt:'2026-12-05T02:00:00Z',state:'complete',scanComplete:true,
+   baseline:{...wearing,characters:[{id:'1501',name:'火花'}],relics:[original]},
+   maxed:{locked:1,waiting:2,replaced:0,legacy:0,unknown:0},lockedMaxed:1,enhanced:[final],verifiedStages:[{from:12,to:15}],confirmed:[],
+  };
+  await page.locator('#loadoutReportBtn').click();
+  await page.locator('#markReplacedBtn').click();
+  await page.waitForFunction(()=>document.getElementById('replacementError')?.textContent.includes('快速读取背包'));
+  await page.locator('#markReplacedBtn').click();
+  await page.waitForFunction(()=>document.getElementById('dialogBody').textContent.includes('旧件已标记'));
+  assert.match(await page.locator('#dialogBody').innerText(),/已弃置 1 · 待更好的 \+15 2 · 已加锁 1/);
+  assert.equal(await page.locator('#markReplacedBtn').count(),0);
+  assert.equal(replacementRequests,2);
+  replacementReport=null;mode='idle';
   await page.locator('#closeDialog').click();
   const march7={schema_version:1,exported_at:wearing.capturedAt,characters:[{
    name:'星神★阿哈',path:'欢愉',relics:{pieces:[{slot:'头部',level:0,set:data.sets['133'].name,

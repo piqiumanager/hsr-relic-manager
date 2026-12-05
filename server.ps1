@@ -150,9 +150,9 @@ function Get-MarkerStatus {
     }
     if($exited){
       $message=if($detail){'启动失败：'+$detail}else{'执行进程已退出，尚未生成有效状态记录。请查看本次任务记录。'}
-      return @{state='failed';kind=$script:markerJob.kind;calibrated=$ready;message=$message}
+      return @{state='failed';kind=$script:markerJob.kind;replacementMark=$script:markerJob.replacementMark;calibrated=$ready;message=$message}
     }
-    return @{state='starting';kind=$script:markerJob.kind;loadout=$script:markerJob.loadout;upgrade=$script:markerJob.upgrade;calibrated=$ready;message='正在等待管理员授权并准备本机识别…'}
+    return @{state='starting';kind=$script:markerJob.kind;loadout=$script:markerJob.loadout;replacementMark=$script:markerJob.replacementMark;upgrade=$script:markerJob.upgrade;calibrated=$ready;message='正在等待管理员授权并准备本机识别…'}
 }
 
 function Assert-MarkerIdle {
@@ -475,6 +475,8 @@ try {
                     if($saved.uid){Send-Response $stream 200 $saved.raw}else{Send-Response $stream 400 (Json @{error='请先快速读取背包。'})}
                 } elseif ($route -eq '/api/loadout/run' -and $method -eq 'GET') {
                     try{Send-Response $stream 200 (Json (Get-LoadoutRun))}catch{Send-Response $stream 400 (Json @{error=$_.Exception.Message})}
+                } elseif ($route -eq '/api/loadout/mark-replaced' -and $method -eq 'POST') {
+                    try{Send-Response $stream 200 (Json (Start-LoadoutReplacementMark (ConvertFrom-Json $request.body)))}catch{Send-Response $stream 400 (Json @{error=$_.Exception.GetBaseException().Message})}
                 } elseif ($route -eq '/api/appearance' -and $method -eq 'GET') {
                     Send-Response $stream 200 (Json (Get-Appearance))
                 } elseif ($route -eq '/api/appearance' -and $method -eq 'POST') {
@@ -509,7 +511,7 @@ try {
                     if($script:markerJob){[IO.File]::WriteAllText((Join-Path $script:markerJob.directory 'stop'),'stop',$utf8)}
                     Send-Response $stream 200 (Json @{state='stopping';message='已请求停止，脚本会在下一次输入前停下。'})
                 } elseif ($route -eq '/api/health' -and $method -eq 'GET') {
-                    Send-Response $stream 200 (Json @{state='ok';version='1.7.5';capture='Reliquary v0.20.0';scoring='Fribbels';marker='Chinese Windows OCR'})
+                    Send-Response $stream 200 (Json @{state='ok';version='1.7.6';capture='Reliquary v0.20.0';scoring='Fribbels';marker='Chinese Windows OCR'})
                 } elseif ($route -eq '/api/exit' -and $method -eq 'POST') {
                     Suspend-MarkerForExit
                     Send-Response $stream 200 (Json @{state='closing'})

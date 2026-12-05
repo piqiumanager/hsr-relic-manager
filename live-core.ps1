@@ -68,11 +68,11 @@ function Test-LiveUniversalSpeedProtection($O){
 function Test-LiveMarkLocation($Location,[bool]$AllowEquipped=$false){
     return ($Location-is[string]-and($Location-ceq''-or($AllowEquipped-and$Location-ceq'live-equipped')))
 }
-function Assert-LiveDecision($Request,$Decision,[bool]$AllowUnlockLowPotential=$false,[bool]$AllowEnhance=$false,[bool]$AllowEquippedDiscard=$false){
+function Assert-LiveDecision($Request,$Decision,[bool]$AllowUnlockLowPotential=$false,[bool]$AllowEnhance=$false,[bool]$AllowEquippedDiscard=$false,[bool]$AllowLockHighMaxed=$false){
     if($Request.requestId-ne$Decision.requestId){throw '当前遗器的评分回应已过期。'}
-    if($Decision.action-notin @('keep','skip','markDiscard','stop','enhance')){throw '未知现场评分决策。'}
-    if($Request.inventoryOnly-eq$true-and$Decision.action-in @('markDiscard','enhance')){throw '只读背包任务不接受标记或强化。'}
-    if($Request.requireOwned-eq$true-and$Decision.action-in @('markDiscard','enhance')){
+    if($Decision.action-notin @('keep','skip','markDiscard','stop','enhance','lockMaxed')){throw '未知现场评分决策。'}
+    if($Request.inventoryOnly-eq$true-and$Decision.action-in @('markDiscard','enhance','lockMaxed')){throw '只读背包任务不接受标记、强化或加锁。'}
+    if($Request.requireOwned-eq$true-and$Decision.action-in @('markDiscard','enhance','lockMaxed')){
         $allowed=@($Request.characters|ForEach-Object{[string]$_.id})
         $target=[string]$Decision.targetCharacterId
         if($Request.optimize-ne$true){$target=$target-replace 'b1$',''}
@@ -81,7 +81,16 @@ function Assert-LiveDecision($Request,$Decision,[bool]$AllowUnlockLowPotential=$
             throw '执行评分使用了账号未拥有的角色，已拒绝。'
         }
     }
-    if($Decision.action-in @('markDiscard','enhance')){Assert-LiveObservation $Request.observation $Decision.observation|Out-Null}
+    if($Decision.action-in @('markDiscard','enhance','lockMaxed')-or($Request.replacementMark-eq$true-and$Decision.verified-eq$true)){Assert-LiveObservation $Request.observation $Decision.observation|Out-Null}
+    if($Decision.action-eq'lockMaxed'){
+        $observed=$Decision.observation
+        if(-not$AllowLockHighMaxed-or$Request.allowLockHighMaxed-ne$true-or$Decision.verified-ne$true-or$Decision.unlockFirst-eq$true-or
+            $observed.level-ne 15-or$observed.lock-isnot[bool]-or$observed.lock-or$observed.discard-isnot[bool]-or$observed.discard-or
+            -not(Test-LiveMarkLocation $observed.location $true)-or-not(Test-LiveNumber $Decision.currentLower)-or
+            -not(Test-LiveNumber $Decision.currentScore)-or$Decision.currentLower-le 80-or$Decision.currentScore-lt$Decision.currentLower){
+            throw '只允许给核实可用且超过 80 分的未锁定 +15 加锁。'
+        }
+    }
     if($Decision.action-eq'markDiscard'){
         if($Decision.observation.level-eq 15){throw '+15 遗器受保护。'}
         if(Test-LiveUniversalSpeedProtection $Decision.observation){throw '风套高速保护：禁止解锁并标记弃置。'}
@@ -102,6 +111,27 @@ function Assert-LiveDecision($Request,$Decision,[bool]$AllowUnlockLowPotential=$
 function Test-LiveNumber($Value){
     if($null-eq$Value-or$Value.GetType().Name-notin @('Byte','SByte','Int16','UInt16','Int32','UInt32','Int64','UInt64','Single','Double','Decimal')){return $false}
     return -not([double]::IsNaN([double]$Value)-or[double]::IsInfinity([double]$Value))
+}
+function Get-MaxedVisibleRelicKey($Relic){
+    $slot=[string]$Relic.slot-replace '\s',''
+    $set=[string]$Relic.set_id
+    if($Relic.rarity-ne 5-or$Relic.level-ne 15-or$slot-cnotin @('Head','Hands','Body','Feet','PlanarSphere','LinkRope')-or
+        $set-notmatch '^\d+$'-or@($Relic.substats).Count-ne 4){return}
+    $main=[string]$Relic.mainstat
+    if($main-match '^(HP|ATK|DEF)_$'){$main=$main.TrimEnd('_')+'%'}else{$main=$main.TrimEnd('_')}
+    if($slot-cnotin @('Head','Hands')-and$main-cin @('HP','ATK','DEF')){$main+='%' }
+    if($main-notmatch '^[A-Za-z% ]+$'){return}
+    $stats=@{}
+    foreach($stat in $Relic.substats){
+        $key=[string]$stat.key
+        if($key-match '^(HP|ATK|DEF)_$'){$key=$key.TrimEnd('_')+'%'}else{$key=$key.TrimEnd('_')}
+        if($key-cnotin @('HP','HP%','ATK','ATK%','DEF','DEF%','SPD','CRIT Rate','CRIT DMG','Effect Hit Rate','Effect RES','Break Effect')-or
+            $stats.ContainsKey($key)-or-not(Test-LiveNumber $stat.value)-or$stat.value-le 0){return}
+        $scale=if($key-cin @('HP','ATK','DEF','SPD')){1}else{10}
+        $stats[$key]=[Math]::Floor([double]$stat.value*$scale+.00001)
+    }
+    $parts=@($stats.Keys | Sort-Object | ForEach-Object {$_+'='+$stats[$_]})
+    return ($set+'|'+$slot+'|'+$main+'|'+($parts-join'|'))
 }
 function Test-LiveIdentity($A,$B){
     if(-not$A-or-not$B-or-not(Test-LiveNumber $A.level)-or-not(Test-LiveNumber $B.level)-or$A.level-lt 0-or$A.level-gt 15-or$A.level-ne[Math]::Floor([double]$A.level)-or$A.level-ne$B.level){return $false}

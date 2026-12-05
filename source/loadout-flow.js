@@ -87,8 +87,11 @@ globalThis.LoadoutFlow=(()=>{
  }
  function recommendations(run){
   const context=prepare(run.baseline);
-  const candidates=run.enhanced.filter(r=>r.rarity===5&&r.level===15&&r.location===''&&r.discard===false).map(lowerBound);
-  return allocate(candidates,context,true);
+  const candidates=new Map();
+  run.enhanced.forEach((r,index)=>{
+   if(r.rarity===5&&r.level===15&&r.location===''&&r.discard===false)candidates.set(lowerBound(r),index);
+  });
+  return allocate([...candidates.keys()],context,true).map(match=>({...match,enhancedIndex:candidates.get(match.relic)}));
  }
  function allocate(relics,context,compareSpares){
   const candidates=relics.map((relic,index)=>({index,matches:options(relic,context,compareSpares)}));

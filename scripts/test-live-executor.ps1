@@ -22,7 +22,7 @@ public static class RelicNative {
  public static Bitmap Capture(object window){if(PendingMark&&DelayFrames--<=0){Marked=true;PendingMark=false;}var b=new Bitmap(40,40);using(var g=Graphics.FromImage(b))g.Clear(Marked?Color.Red:Color.Gray);return b;}
  public static Bitmap Crop(Bitmap b,int x,int y,int width,int height){return (Bitmap)b.Clone();}
  public static void ClickDiscard(object w,int x,int y){Clicks++;if(AcceptClick)PendingMark=true;}
- public static void ClickVerifiedControl(object w,int x,int y){Unlocks++;if(AcceptUnlock)Locked=false;}
+ public static void ClickVerifiedControl(object w,int x,int y){Unlocks++;if(AcceptUnlock)Locked=!Locked;}
  public static void HoverControl(object w,int x,int y){}
  public static int RedPixels(Bitmap b){return b.GetPixel(0,0).R>200?100:0;}
 }
@@ -45,7 +45,10 @@ function Read-Selected($b,$index){
  if($r.discard){$r.lock=$null}
  switch($script:case){'locked'{$r.lock=$true};'equipped'{$r.location='equipped'};'changed-before'{$r.substats[0].value=76};'changed-after'{if($script:reads-eq 2){$r.mainstat_value=112}};'changed-after-unlock'{if($script:reads-eq 2){$r.mainstat_value=112}}};return $r
 }
-function Ask-LiveScore($raw,$intent){return @{action=$(if($raw.discard){'skip'}else{'markDiscard'});verified=$true;averagePotential=79.9;currentScore=79.9;unlockFirst=$raw.lock;observation=$raw;raw=$raw}}
+function Ask-LiveScore($raw,$intent){
+ $action=if($plan.replacementMark){'keep'}elseif($intent-eq'verify-lock-before' -and $script:case-ne'lock-below-floor'){'lockMaxed'}elseif($raw.discard){'skip'}else{'markDiscard'}
+ return @{action=$action;verified=$true;averagePotential=79.9;currentScore=81;currentLower=81;unlockFirst=$raw.lock;observation=$raw;raw=$raw}
+}
 Reset-Case 'success';[RelicNative]::DelayFrames=2;Mark-LiveRelic $template $template;Assert ($state.marked-eq 1-and[RelicNative]::Clicks-eq 1) 'One delayed red mark is confirmed even though the lock becomes unreadable'
 Reset-Case 'full-level';$maxed=$template.Clone();$maxed.level=15;$maxed.mainstat_value=705;$script:selectedTemplate=$maxed;$bad=$false;try{Mark-LiveRelic $maxed $maxed}catch{$bad=$true};Assert ($bad-and$state.marked-eq 0-and[RelicNative]::Clicks-eq 0-and[RelicNative]::Unlocks-eq 0) 'The executor rejects a +15 before any native action'
 $lockedTarget=$template.Clone();$lockedTarget.lock=$true
@@ -60,6 +63,33 @@ Reset-Case 'equipped-low';$equipped=$lockedTarget.Clone();$equipped.location='li
 $plan.allowEquippedDiscard=$true;[RelicNative]::Locked=$true;$record=$equipped.Clone();Mark-LiveRelic $equipped $equipped $record
 Assert ($state.marked-eq 1-and[RelicNative]::Unlocks-eq 1-and$record.discard-and$record.location-eq'live-equipped') 'Equipped low relic is unlocked and marked without changing equipment placement'
 Reset-Case 'changed-after';$bad=$false;try{Mark-LiveRelic $template $template}catch{$bad=$true};Assert ($bad-and[RelicNative]::Clicks-eq 1-and$state.marked-eq 0) 'Post-click changed identity rejected'
+$maxed.rarity=5
+Reset-Case 'lock-success';$plan.allowLockHighMaxed=$true;$script:selectedTemplate=$maxed;$record=$maxed.Clone()
+Lock-LiveMaxed $maxed $record
+Assert ($record.lock-and$state.lockedMaxed-eq 1-and[RelicNative]::Unlocks-eq 1-and[RelicNative]::Clicks-eq 0) 'High maxed relic locks once, verified by rereading the same relic'
+Reset-Case 'lock-below-floor';$script:selectedTemplate=$maxed;$bad=$false
+try{Lock-LiveMaxed $maxed $maxed.Clone()}catch{$bad=$true}
+Assert ($bad-and[RelicNative]::Unlocks-eq 0-and[RelicNative]::Clicks-eq 0) 'A score recheck without lock authorization produces no click'
+Reset-Case 'lock-no-change';$script:selectedTemplate=$maxed;[RelicNative]::AcceptUnlock=$false;$record=$maxed.Clone()
+Lock-LiveMaxed $maxed $record
+Assert (-not$record.lock-and$state.pending-eq 1-and[RelicNative]::Unlocks-eq 1) 'An unconfirmed lock is not retried nor recorded as locked'
+$DataRoot=$JobDirectory;$reportId='live-20261205-010203-deadbeef';$reportDir=Join-Path (Join-Path $DataRoot 'marker-runs') $reportId
+[IO.Directory]::CreateDirectory($reportDir)|Out-Null
+foreach($locked in @($false,$true)){
+ Reset-Case 'replacement-success';$record=$maxed.Clone();$record.lock=$locked;[RelicNative]::Locked=$locked;$script:selectedTemplate=$record
+ $candidate=@{oldId='original';oldKey=(Get-MaxedVisibleRelicKey $record);newIndex=0;owner='1501';expectedLock=$locked;setId='117';slot='Head'}
+ $plan.replacementMark=$true;$plan.replacementJobId=$reportId;$plan.replacements=@($candidate);$script:replacementHandled=@{}
+ $raw=$record.Clone()
+ Process-LiveReplacement $raw $null
+ Process-LiveReplacement $raw $null
+ Assert ($state.marked-eq 1-and[RelicNative]::Clicks-eq 1-and[RelicNative]::Unlocks-eq[int]$locked) 'One verified replacement is red marked once and unlocked if needed'
+}
+$reportLines=@(Get-Content -LiteralPath (Join-Path $reportDir 'replacement-actions.jsonl'))
+Assert ($reportLines.Count-eq 2-and(ConvertFrom-Json $reportLines[0]).oldId-ceq'original') 'Verified red mark persists to the original report'
+Reset-Case 'replacement-still-equipped';$record=$maxed.Clone();$record.location='live-equipped';$bad=$false
+try{Mark-LiveRelic $record $record $null $candidate}catch{$bad=$true}
+Assert ($bad-and[RelicNative]::Clicks-eq 0-and[RelicNative]::Unlocks-eq 0) 'Still-equipped old piece is never unlocked or marked'
+$plan.replacementMark=$false;$plan.allowLockHighMaxed=$false
 # Exercise the real file-based scoring handoff, including stale-response rejection.
 Reset-Case 'score'
 function Save-State($name,$message){if($name-eq'awaitingScore'){$req=$script:state.request;$answer=@{requestId=$(if($script:case-eq'stale-score'){'old'}else{$req.requestId});action='keep'};[IO.File]::WriteAllText((Join-Path $JobDirectory ('decision-'+$req.requestId+'.json')),(ConvertTo-Json $answer -Compress),$utf8)}}

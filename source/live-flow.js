@@ -35,7 +35,18 @@ globalThis.LiveFlow=(()=>{
   if(r.level===15&&r.discard===false){
    answer.action='keep';
    answer.unlockFirst=false;
-   answer.reason='+15 保留';
+   answer.reason=r.lock===true?'+15 已加锁':'待更好的 +15';
+   if(request.allowLockHighMaxed===true&&r.lock===false&&['','live-equipped'].includes(r.location)){
+    const usable=lower.rows[0]?.scores.filter(s=>s.mainRecommended&&s.current>80).sort((a,b)=>b.current-a.current)[0];
+    const sameRole=upper.rows[0]?.scores.find(s=>s.id===usable?.id);
+    if(usable&&sameRole?.current>=usable.current){
+     answer.action='lockMaxed';
+     answer.targetCharacterId=usable.id;
+     answer.currentLower=usable.current;
+     answer.currentScore=sameRole.current;
+     answer.reason='+15 可用且超过 80 分，准备加锁';
+    }
+   }
   }
   if(cfg.optimize&&r.level<15&&answer.action==='keep'&&value>=80&&!(lowScore?.[metric]>=80)){
    answer.action='skip';

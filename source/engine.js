@@ -131,7 +131,7 @@ globalThis.RelicEngine = (() => {
       const qualifies=scores.filter(s=>r.enhance===15?s.current>=cfg.current:s.average>=cfg.average&&s.best>=cfg.best);
       if(qualifies.length)best=qualifies[0];
       let status='discard',reasons=[];
-      if(r.enhance===15){status='keep';reasons.push(r.discarded===true?'+15 仍有旧弃置标记，分解前请取消':'+15 保留');}
+      if(r.enhance===15){status='keep';reasons.push(r.discarded===true?'+15 已有弃置标记，请核对替换报告':'+15 保留');}
       else if(r.issues.length){status='review';reasons.push(...r.issues);}
       else if(!scores.length){status='review';reasons.push('所选角色没有可用的评分权重');}
       else if(qualifies.length){status=r.enhance===15?'keep':'upgrade';const q=qualifies[0];reasons.push(`${q.name}：${r.enhance===15?'当前 '+q.current.toFixed(1):'平均潜力 '+q.average.toFixed(1)+(cfg.cleanupOnlyUnfinished?'，达到 80':'，上限 '+q.best.toFixed(1))}`);}

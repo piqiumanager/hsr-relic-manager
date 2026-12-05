@@ -32,7 +32,7 @@
         if (-not $session) { throw '请打开一个星铁客户端并进入游戏后再开始。' }
     }
     $Body.settings.scope='owned'
-    $profile=@{settings=$Body.settings;characters=$characters;requireOwned=(-not$inventoryOnly);inventoryOnly=$inventoryOnly;maxMarks=$ValidationMarks;unfinishedOnly=$false;averageThreshold=80;currentThreshold=80;allowUnlockLowPotential=(-not$inventoryOnly);upgrade=$upgrading}
+    $profile=@{settings=$Body.settings;characters=$characters;requireOwned=(-not$inventoryOnly);inventoryOnly=$inventoryOnly;maxMarks=$ValidationMarks;unfinishedOnly=$false;averageThreshold=80;currentThreshold=80;allowUnlockLowPotential=(-not$inventoryOnly);allowLockHighMaxed=(-not$inventoryOnly);upgrade=$upgrading}
     if(-not$inventoryOnly){
         $profile.allowEquippedDiscard=-not($scopedDiscard-or$optimize)
         $profile.optimize=$optimize
@@ -50,7 +50,7 @@
     $p=Start-LiveProcess $dir $profile
     if($inventoryOnly){$script:liveBag=$null}
     else{$script:liveBag=@{session=$session;uid=$uid}}
-    $script:markerJob=@{id=$id;directory=$dir;process=$p;started=Get-Date;kind='live';inventoryOnly=$inventoryOnly;allowUnlockLowPotential=$profile.allowUnlockLowPotential;allowEquippedDiscard=$profile.allowEquippedDiscard;upgrade=$profile.upgrade;loadout=$loadout;recoveryAttempt=0}
+    $script:markerJob=@{id=$id;directory=$dir;process=$p;started=Get-Date;kind='live';inventoryOnly=$inventoryOnly;allowUnlockLowPotential=$profile.allowUnlockLowPotential;allowEquippedDiscard=$profile.allowEquippedDiscard;allowLockHighMaxed=$profile.allowLockHighMaxed;upgrade=$profile.upgrade;loadout=$loadout;recoveryAttempt=0}
     if($loadout){Save-ActiveLoadoutJob $script:markerJob}
     return @{kind='live';state='starting';jobId=$id;inventoryOnly=$inventoryOnly}
 }
@@ -89,7 +89,7 @@ function Restore-ActiveLoadoutJob {
             }catch{$unverifiedProcess=$true}
         }catch{}
         if(-not$process){$process=[pscustomobject]@{HasExited=$true}}
-        $script:markerJob=@{id=$active.id;directory=$dir;process=$process;started=Get-Date;kind='live';inventoryOnly=$false;allowUnlockLowPotential=$true;allowEquippedDiscard=$false;upgrade=$true;loadout=$true;recoveryAttempt=[int]$active.recoveryAttempt;unverifiedProcess=$unverifiedProcess}
+        $script:markerJob=@{id=$active.id;directory=$dir;process=$process;started=Get-Date;kind='live';inventoryOnly=$false;allowUnlockLowPotential=$true;allowEquippedDiscard=$false;allowLockHighMaxed=($plan.allowLockHighMaxed-eq$true);upgrade=$true;loadout=$true;recoveryAttempt=[int]$active.recoveryAttempt;unverifiedProcess=$unverifiedProcess}
         $script:liveBag=@{session=$plan.gameSession;uid=$plan.accountUid}
     }catch{}
 }
@@ -148,7 +148,7 @@ function Repair-LoadoutJob($Status,[bool]$Exited,[datetime]$LastUpdate){
 }
 function Accept-LiveDecision($Decision){
     if(-not$script:markerJob-or$script:markerJob.kind-ne'live'){throw '没有进行中的现场扫描。'}
-    $file=Join-Path $script:markerJob.directory 'request.json';$request=ConvertFrom-Json ([IO.File]::ReadAllText($file,$utf8));Assert-LiveDecision $request $Decision ($script:markerJob.allowUnlockLowPotential-eq$true) ($script:markerJob.upgrade-eq$true) ($script:markerJob.allowEquippedDiscard-eq$true)|Out-Null
+    $file=Join-Path $script:markerJob.directory 'request.json';$request=ConvertFrom-Json ([IO.File]::ReadAllText($file,$utf8));Assert-LiveDecision $request $Decision ($script:markerJob.allowUnlockLowPotential-eq$true) ($script:markerJob.upgrade-eq$true) ($script:markerJob.allowEquippedDiscard-eq$true) ($script:markerJob.allowLockHighMaxed-eq$true)|Out-Null
     if($request.requestId-notmatch'^[a-f0-9]{32}$'){throw '评分请求无效。'}
     $answer=Join-Path $script:markerJob.directory ('decision-'+$request.requestId+'.json')
     if(-not(Test-Path -LiteralPath $answer)){Write-LiveFile $answer (Json $Decision)}
@@ -202,14 +202,105 @@ function Get-LoadoutRun {
     $statusPath=Join-Path $dir 'status.json'
     $status=if(Test-Path -LiteralPath $statusPath){ConvertFrom-Json (Read-LiveFile $statusPath)}
     $log=Join-Path $dir 'enhancements.jsonl'
-    $enhanced=@(if(Test-Path -LiteralPath $log){
+    $stages=@(if(Test-Path -LiteralPath $log){
         foreach($line in (Read-LiveFile $log)-split '\r?\n'){
             if(-not$line.Trim()){continue}
             try{$entry=ConvertFrom-Json $line}catch{continue}
-            if($entry.to-eq 15-and$entry.action-ceq'keep'){$entry.observation}
+            if($entry.to-eq 15-and$entry.action-cin @('keep','lockMaxed')-and$entry.observation){$entry}
         }
     })
-    return @{baseline=$baseline;state=[string]$status.state;scanComplete=($status.scanComplete-eq$true);enhanced=$enhanced}
+    $confirmed=@(Read-ReplacementConfirmations $dir)
+    $snapshotPath=Join-Path $dir 'snapshot.json'
+    $maxed=@{locked=0;waiting=0;legacy=0;unknown=0;replaced=@($confirmed.oldId | Sort-Object -Unique).Count}
+    if(Test-Path -LiteralPath $snapshotPath){
+        $snapshot=ConvertFrom-Json (Read-LiveFile $snapshotPath)
+        foreach($relic in @($snapshot.relics | Where-Object {$_.rarity-eq 5-and$_.level-eq 15})){
+            if($relic.discard-eq$true -or $confirmed.Count){
+                $key=Get-MaxedVisibleRelicKey $relic
+                if($key-and$key-cin $confirmed.oldKey){continue}
+            }
+            if($relic.discard-eq$true){$maxed.legacy++}
+            elseif($relic.discard-isnot[bool]-or$relic.lock-isnot[bool]){$maxed.unknown++}
+            elseif($relic.lock){$maxed.locked++}
+            else{$maxed.waiting++}
+        }
+    }
+    $completedAt=if($status.state-in @('complete','partial','stopped')){(Get-Item -LiteralPath $statusPath).LastWriteTimeUtc.ToString('o')}
+    return @{jobId=(Split-Path -Leaf $dir);baseline=$baseline;state=[string]$status.state;scanComplete=($status.scanComplete-eq$true);
+        reportCompletedAt=$completedAt;enhanced=@($stages | ForEach-Object {$_.observation});verifiedStages=@($stages);
+        maxed=$maxed;confirmed=$confirmed;lockedMaxed=[int]$status.lockedMaxed}
+}
+function Read-ReplacementConfirmations([string]$Directory){
+    $path=Join-Path $Directory 'replacement-actions.jsonl'
+    if(-not(Test-Path -LiteralPath $path)){return}
+    foreach($line in (Read-LiveFile $path)-split '\r?\n'){
+        if(-not$line.Trim()){continue}
+        try{$entry=ConvertFrom-Json $line}catch{continue}
+        if($entry.action-ceq'replacement-discard-confirmed'-and$entry.oldId-and$entry.oldKey){$entry}
+    }
+}
+function Resolve-LoadoutReplacements($Run,$SourcePlan,$Saved,$Body){
+    if(-not$Run.reportCompletedAt){throw '配队任务结束后才能复核换装。'}
+    if(-not$SourcePlan.accountUid-or$Saved.uid-cne$SourcePlan.accountUid){throw '请用同一个账号快速读取当前背包。'}
+    if(-not$Saved.capturedAt-or([datetime]$Saved.capturedAt)-le([datetime]$Run.reportCompletedAt)){
+        throw '按报告换装后，请先点击「快速读取背包」获取新穿戴。'
+    }
+    if($Body.pairs-isnot[Array]-or$Body.pairs.Count-lt 1-or$Body.pairs.Count-gt 72){throw '替换清单无效。'}
+    $byKey=@{}
+    $data=ConvertFrom-Json $Saved.raw
+    foreach($relic in $data.relics){
+        $key=Get-MaxedVisibleRelicKey $relic
+        if(-not$key){continue}
+        if(-not$byKey.ContainsKey($key)){$byKey[$key]=New-Object 'Collections.Generic.List[object]'}
+        $byKey[$key].Add($relic)
+    }
+    $roles=@($Run.baseline.characters | ForEach-Object {$_.id-replace 'b1$',''})
+    $usedKeys=@{}
+    $done=@($Run.confirmed | ForEach-Object {$_.oldId})
+    foreach($pair in $Body.pairs){
+        if([string]$pair.oldId-cin $done-or-not(Test-LiveNumber $pair.newIndex)-or$pair.newIndex-lt 0-or
+            $pair.newIndex-ne[Math]::Floor([double]$pair.newIndex)-or$pair.newIndex-ge$Run.verifiedStages.Count-or
+            -not(Test-LiveNumber $pair.oldScore)-or-not(Test-LiveNumber $pair.newScore)-or
+            $pair.oldScore-lt 0-or$pair.newScore-lt 80-or$pair.newScore-$pair.oldScore-le .05){continue}
+        $old=@($Run.baseline.relics | Where-Object {[string]$_._uid-ceq[string]$pair.oldId})
+        if($old.Count-ne 1-or$old[0].location-cnotin $roles-or$old[0].discard-ne$false-or(Test-LiveUniversalSpeedProtection $old[0])){continue}
+        $stage=$Run.verifiedStages[[int]$pair.newIndex]
+        if($stage.from-notin @(12,13,14)-or$stage.to-ne 15-or$stage.observation.location-cne''-or$stage.observation.discard-ne$false){continue}
+        $oldKey=Get-MaxedVisibleRelicKey $old[0]
+        $newKey=Get-MaxedVisibleRelicKey $stage.observation
+        if(-not$oldKey-or-not$newKey-or$oldKey-ceq$newKey-or$usedKeys[$oldKey]-or$usedKeys[$newKey]-or
+            (@($oldKey-split '\|')[0..1]-join'|')-cne(@($newKey-split '\|')[0..1]-join'|')){continue}
+        $off=$byKey[$oldKey];$on=$byKey[$newKey]
+        if($null-eq$off-or$null-eq$on-or$off.Count-ne 1-or$on.Count-ne 1-or$off[0].location-isnot[string]-or$off[0].location-cne''-or
+            $off[0].lock-isnot[bool]-or$off[0].discard-isnot[bool]-or$off[0].discard-or
+            $on[0].location-cne$old[0].location-or$on[0].discard-isnot[bool]-or$on[0].discard){continue}
+        $usedKeys[$oldKey]=$true;$usedKeys[$newKey]=$true
+        @{oldId=[string]$pair.oldId;oldKey=$oldKey;newIndex=[int]$pair.newIndex;owner=[string]$old[0].location;
+            setId=[string]$old[0].set_id;slot=([string]$old[0].slot-replace '\s','');expectedLock=$off[0].lock}
+    }
+}
+function Start-LoadoutReplacementMark($Body){
+    Assert-MarkerIdle
+    if($script:capture.state-eq'running'-and(Test-CaptureRunning $script:capture)){throw 'Reliquary 正在读取背包，请等待读取完成。'}
+    $run=Get-LoadoutRun
+    if($Body.jobId-cne$run.jobId-or$run.jobId-notmatch '^live-\d{8}-\d{6}-[a-f0-9]{8}$'){throw '请重新打开最近一次替换报告。'}
+    $runs=Join-Path $dataBase 'marker-runs'
+    $sourcePlan=ConvertFrom-Json (Read-LiveFile (Join-Path (Join-Path $runs $run.jobId) 'plan.json'))
+    $saved=Get-SavedCapture -ReliquaryOnly
+    $targets=@(Resolve-LoadoutReplacements $run $sourcePlan $saved $Body)
+    if(-not$targets.Count){throw '没有核实可弃置的旧件。请确认新件已装备、旧件已卸下，并重新读取背包。属性完全相同的重复件留待手动确认。'}
+    $session=Get-OpenLiveGameSession
+    if(-not$session){throw '请打开星铁客户端并进入游戏。'}
+    $profile=@{characters=@($run.baseline.characters);settings=@{scope='owned'};requireOwned=$true;replacementMark=$true;
+        replacementJobId=$run.jobId;replacements=$targets;accountUid=$saved.uid;gameSession=$session;
+        rosterDigest=(Get-RosterDigest '' $run.baseline.characters);upgrade=$false}
+    $id='live-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'-'+[Guid]::NewGuid().ToString('N').Substring(0,8)
+    $dir=Join-Path $runs $id
+    [IO.Directory]::CreateDirectory($dir)|Out-Null
+    Write-LiveFile (Join-Path $dir 'plan.json') (Json $profile)
+    $p=Start-LiveProcess $dir $profile
+    $script:markerJob=@{id=$id;directory=$dir;process=$p;started=Get-Date;kind='live';replacementMark=$true}
+    return @{kind='live';state='starting';jobId=$id;replacementMark=$true;targets=$targets.Count;waiting=($Body.pairs.Count-$targets.Count)}
 }
 function Get-LiveSnapshot {
     if(-not$script:markerJob-or$script:markerJob.kind-ne'live'){throw '没有现场读取记录。'}
