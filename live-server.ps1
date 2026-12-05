@@ -131,6 +131,8 @@ function Repair-LoadoutJob($Status,[bool]$Exited,[datetime]$LastUpdate){
         $plan=ConvertFrom-Json (Read-LiveFile $file)
         $plan.gameSession=$session
         Write-LiveFile $file (Json $plan)
+        $pause=Join-Path $job.directory 'pause'
+        if([IO.File]::Exists($pause)){[IO.File]::Delete($pause)}
         $next=[int]$job.recoveryAttempt+1
         $job.process=Start-LiveProcess $job.directory $plan $next
         $job.unverifiedProcess=$false
@@ -149,7 +151,7 @@ function Accept-LiveDecision($Decision){
     $file=Join-Path $script:markerJob.directory 'request.json';$request=ConvertFrom-Json ([IO.File]::ReadAllText($file,$utf8));Assert-LiveDecision $request $Decision ($script:markerJob.allowUnlockLowPotential-eq$true) ($script:markerJob.upgrade-eq$true) ($script:markerJob.allowEquippedDiscard-eq$true)|Out-Null
     if($request.requestId-notmatch'^[a-f0-9]{32}$'){throw '评分请求无效。'}
     $answer=Join-Path $script:markerJob.directory ('decision-'+$request.requestId+'.json')
-    if(-not(Test-Path -LiteralPath $answer)){[IO.File]::WriteAllText($answer+'.tmp',(Json $Decision),$utf8);Move-Item -LiteralPath ($answer+'.tmp') -Destination $answer -Force}
+    if(-not(Test-Path -LiteralPath $answer)){Write-LiveFile $answer (Json $Decision)}
     return @{state='accepted'}
 }
 function Get-LoadoutBaseline {

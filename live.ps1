@@ -7,7 +7,10 @@ function Save-State([string]$Name,[string]$Message){
     $script:state.message=$Message
     Write-LiveFile $statusPath (ConvertTo-Json $script:state -Depth 30 -Compress)
 }
-function Check-Stop {if((Test-Path -LiteralPath $stopPath)-or[RelicNative]::StopPressed()){throw(New-Object OperationCanceledException('已停止现场扫描。'))}}
+function Check-Stop {
+    if((Test-Path -LiteralPath $stopPath)-or[RelicNative]::StopPressed()){throw(New-Object OperationCanceledException('已停止现场扫描。'))}
+    if($plan.loadout-eq$true-and[IO.File]::Exists((Join-Path $JobDirectory 'pause'))){throw '工具已关闭，重新打开后会继续核对背包。'}
+}
 function Read-Region($Bitmap,$Rect,[string]$Name){$b=[RelicNative]::Crop($Bitmap,$Rect.x,$Rect.y,$Rect.width,$Rect.height);try{$file=Join-Path $JobDirectory ($Name+'.png');$b.Save($file,[Drawing.Imaging.ImageFormat]::Png);return ,(Read-MarkerOcr $file)}finally{$b.Dispose()}}
 function Read-LiveInventoryHeader($Frame){
     $header=Get-LiveInventoryHeader (Read-Region $Frame $layout.header 'header')
@@ -128,7 +131,8 @@ function Ask-LiveScore($Observation,[string]$Intent='score'){
     }
     $file=Join-Path $JobDirectory ('decision-'+$request.requestId+'.json');$deadline=(Get-Date).AddSeconds(45)
     while(-not(Test-Path -LiteralPath $file)){Check-Stop;if((Get-Date)-gt$deadline){throw '评分界面未响应，已停止。'};Start-Sleep -Milliseconds 60}
-    Check-Stop;$answer=ConvertFrom-Json ([IO.File]::ReadAllText($file,$utf8));Assert-LiveDecision $request $answer ($plan.allowUnlockLowPotential-eq$true) ($plan.upgrade-eq$true-and-not$PreviewOnly) $request.allowEquippedDiscard|Out-Null;$script:state.Remove('request')
+    Check-Stop;$answer=ConvertFrom-Json (Read-LiveFile $file);Assert-LiveDecision $request $answer ($plan.allowUnlockLowPotential-eq$true) ($plan.upgrade-eq$true-and-not$PreviewOnly) $request.allowEquippedDiscard|Out-Null;$script:state.Remove('request')
+    if($plan.loadout-eq$true){try{[IO.File]::Delete($file)}catch [IO.IOException]{}}
     if($answer.action-eq'stop'){throw $answer.reason};return $answer
 }
 function Unlock-LiveRelic($Expected,$Decision,[string]$Purpose,$Record=$null){
@@ -319,7 +323,7 @@ function Process-LiveRecord($Raw){
       }
     }else{$script:records.Add(@{_uid=('live-'+$script:state.scanned);rarity=0});$script:state.skipped++;$script:state.lastDecision='非目标遗器或属性识别不完整，跳过'}
 }
-function Save-LiveFailure($ErrorRecord){
+function Save-LiveFailure($ErrorRecord,[bool]$WillRetry=$false){
     $script:state.Remove('request');$failure=$ErrorRecord.Exception.GetBaseException();$trace=$ErrorRecord.ToString()+"`n"+$ErrorRecord.ScriptStackTrace
     try{[IO.File]::WriteAllText((Join-Path $JobDirectory 'failure.log'),$trace,$utf8)}catch{}
     try{Save-Snapshot}catch{try{[IO.File]::AppendAllText((Join-Path $JobDirectory 'failure.log'),"`n快照保存失败："+$_.Exception.Message,$utf8)}catch{}}
@@ -329,7 +333,9 @@ function Save-LiveFailure($ErrorRecord){
     }
     $message=$failure.Message
     if(-not$PreviewOnly){$message+=' 已确认标记 '+$state.marked+' 件，已核实强化 '+[int]$state.confirmedSteps+' 次。'}
-    Save-State 'failed' $message;return 1
+    if($WillRetry){Save-State 'recovering' ($message+' 正在准备重试。')}
+    else{Save-State 'failed' $message}
+    return 1
 }
 
 function Invoke-LiveTraversal {
@@ -376,7 +382,7 @@ function Invoke-LiveTraversal {
       $state.scanComplete=$state.scanned-eq$state.inventoryCount-and$state.unrecognized-eq 0-and$recognized-eq$plan.expectedFive
       if(-not$state.scanComplete){
         Save-Snapshot
-        Save-State 'partial' ('已核对五星遗器 '+$recognized+'/'+$plan.expectedFive+'。仍有识别缺口，准备重新检查。')
+        Save-State 'recovering' ('已核对五星遗器 '+$recognized+'/'+$plan.expectedFive+'。仍有识别缺口，准备重新检查。')
         return
       }
     }
@@ -384,27 +390,9 @@ function Invoke-LiveTraversal {
     }finally{if($previousGrid){$previousGrid.Dispose()}}
 }
 
-try{
-    . (Join-Path $base 'live-core.ps1')
-    [IO.Directory]::CreateDirectory($JobDirectory)|Out-Null
-    $state.recoveryAttempt=$RecoveryAttempt
-    if($RecoveryAttempt-gt 0-and(Test-Path -LiteralPath $statusPath)){
-      $previous=ConvertFrom-Json (Read-LiveFile $statusPath)
-      foreach($key in @('marked','unlocked','attempted','confirmedSteps','submittedSteps','totalInspected','kept')){
-        $state[$key]=[int]$previous.$key
-      }
-      $state.passes=[int]$previous.passes+1
-    }
-    if(Test-Path -LiteralPath $stopPath){throw(New-Object OperationCanceledException('已停止现场扫描。'))}
-    $plan=ConvertFrom-Json ([IO.File]::ReadAllText($PlanPath,$utf8))
-    if(($plan.upgrade-eq$true)-ne[bool]$Upgrade){throw '强化任务参数不一致。'}
-    if($plan.optimize-eq$true){$state.optimize=$true}
-    if($plan.loadout-eq$true){$state.loadout=$true}
+function Invoke-LivePass {
+    Check-Stop
     Save-State 'starting' '正在连接当前游戏…'
-    Add-Type -AssemblyName System.Drawing;Add-Type -AssemblyName System.Windows.Forms
-    Add-Type -Path (Join-Path $base 'marker-native.cs') -ReferencedAssemblies System.Drawing,System.Windows.Forms
-    . (Join-Path $base 'marker-core.ps1');. (Join-Path $base 'layout-1080.ps1');. (Join-Path $base 'upgrade-core.ps1');. (Join-Path $base 'enhancement-actions.ps1');. (Join-Path $base 'roster-core.ps1');. (Join-Path $base 'roster-menu.ps1');. (Join-Path $base 'roster-navigation.ps1')
-    [RelicNative]::SetProcessDPIAware()|Out-Null;Initialize-MarkerOcr
     $window=[RelicNative]::FindGame();$layout=Get-RelicLayout1080 $window.Width $window.Height
     $data=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $base 'source/data.json'),$utf8))
     $materialHeader=@{x=1320;y=450;width=575;height=230};$materialSlots=@{x=1330;y=650;width=565;height=295};$rulesRegion=@{x=950;y=180;width=940;height=800};$levelRow=@{x=1350;y=115;width=545;height=80}
@@ -415,10 +403,10 @@ try{
     }else{
         if($plan.requireOwned-ne$true-or$plan.settings.scope-ne'owned'-or@($plan.characters).Count-lt 1){throw '请先勾选五星角色。'}
         if($plan.rosterDigest-cne(Get-RosterDigest '' $plan.characters)){throw '角色名单校验不通过，请重新保存。'}
-        if($state.gameSession-cne$plan.gameSession){throw '游戏窗口在启动时发生变化，请进入游戏后重试。'}
+        if($state.gameSession-cne$plan.gameSession){$state.requiresNewSession=$true;throw '游戏窗口已变化，重新连接后会核对原账号。'}
     }
     [RelicNative]::Activate($window)
-    if($RecoveryAttempt-gt 0-and-not(Check-Inventory -AnyTab)-and(Read-LiveInventoryAccount)-ceq$plan.accountUid){
+    if($state.passes-gt 1-and-not(Check-Inventory -AnyTab)-and(Read-LiveInventoryAccount)-ceq$plan.accountUid){
         $onEnhancementScreen=$false
         try{Assert-EnhancementScreen;$onEnhancementScreen=$true}catch{}
         if($onEnhancementScreen){Cancel-PreparedEnhancement}
@@ -436,6 +424,55 @@ try{
     [RelicNative]::ScrollToTop($window,700,450);[RelicNative]::ClickGrid($window,$layout.first[0],$layout.first[1]);Start-Sleep -Milliseconds 350
     $b=[RelicNative]::Capture($window);try{$state.inventoryCount=Get-LiveInventoryCount (Read-Region $b @{x=1490;y=30;width=360;height=65} 'count')}finally{$b.Dispose()}
     Invoke-LiveTraversal
+}
+function Invoke-LiveWithRecovery([scriptblock]$RunPass){
+    $retry=0
+    for(;;){
+        try{
+            & $RunPass
+            if($plan.loadout-ne$true-or$state.scanComplete-ne$false){return 0}
+        }catch{
+            $again=$plan.loadout-eq$true-and$state.requiresBagRead-ne$true-and$state.requiresNewSession-ne$true-and
+                -not[IO.File]::Exists((Join-Path $JobDirectory 'pause'))-and$_.Exception.GetBaseException()-isnot[OperationCanceledException]
+            $code=Save-LiveFailure $_ $again
+            if(-not$again){return $code}
+        }
+        $delay=[int][Math]::Min(60,5*[Math]::Pow(2,[Math]::Min($retry,4)))
+        $retry++
+        Save-State 'recovering' ('已核实的记录已保存，将在 '+$delay+' 秒后重新检查背包。')
+        try{
+            for($i=0;$i-lt$delay*2;$i++){Check-Stop;Start-Sleep -Milliseconds 500}
+            Check-Stop
+        }catch{return (Save-LiveFailure $_)}
+        foreach($key in @('scanned','inventoryCount','unrecognized','equippedLow','pending','skipped')){$state[$key]=0}
+        $state.Remove('scanComplete')
+        $script:records=$null
+        $state.passes++
+    }
+}
+
+try{
+    . (Join-Path $base 'live-core.ps1')
+    [IO.Directory]::CreateDirectory($JobDirectory)|Out-Null
+    $state.recoveryAttempt=$RecoveryAttempt
+    if($RecoveryAttempt-gt 0-and(Test-Path -LiteralPath $statusPath)){
+      try{$previous=ConvertFrom-Json (Read-LiveFile $statusPath)}catch{$previous=$null}
+      foreach($key in @('marked','unlocked','attempted','confirmedSteps','submittedSteps','totalInspected','kept')){
+        $state[$key]=[int]$previous.$key
+      }
+      $state.passes=[Math]::Max(2,[int]$previous.passes+1)
+    }
+    if(Test-Path -LiteralPath $stopPath){throw(New-Object OperationCanceledException('已停止现场扫描。'))}
+    $plan=ConvertFrom-Json (Read-LiveFile $PlanPath)
+    if(($plan.upgrade-eq$true)-ne[bool]$Upgrade){throw '强化任务参数不一致。'}
+    if($plan.optimize-eq$true){$state.optimize=$true}
+    if($plan.loadout-eq$true){$state.loadout=$true}
+    Add-Type -AssemblyName System.Drawing;Add-Type -AssemblyName System.Windows.Forms
+    Add-Type -Path (Join-Path $base 'marker-native.cs') -ReferencedAssemblies System.Drawing,System.Windows.Forms
+    . (Join-Path $base 'marker-core.ps1');. (Join-Path $base 'layout-1080.ps1');. (Join-Path $base 'upgrade-core.ps1');. (Join-Path $base 'enhancement-actions.ps1');. (Join-Path $base 'roster-core.ps1');. (Join-Path $base 'roster-menu.ps1');. (Join-Path $base 'roster-navigation.ps1')
+    [RelicNative]::SetProcessDPIAware()|Out-Null;Initialize-MarkerOcr
+    $code=Invoke-LiveWithRecovery {Invoke-LivePass}
+    if($code-ne 0){exit $code}
 }catch{
     $code=Save-LiveFailure $_;if($code-ne 0){exit $code}
 }

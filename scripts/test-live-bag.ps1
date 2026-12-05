@@ -60,6 +60,7 @@ function Confirm-Enhancement($observation,$target){
  $material=@($script:bag|Where-Object{$_.rarity-lt 5}|Select-Object -First 1);if($material.Count){$consume=$material[0].testKey;$script:bag=@($script:bag|Where-Object{$_.testKey-ne$consume})}
  $script:bag=@($script:bag|Sort-Object @{Expression={$_.rarity};Descending=$true},@{Expression={$_.level};Descending=$true},testKey)
  [RelicNative]::Keys=[string[]]@($script:bag|ForEach-Object{$_.testKey});[RelicNative]::Index=[Array]::IndexOf([RelicNative]::Keys,$key)
+ if($script:case-eq'loadout-disconnected-after-plus-three'-and$step-eq 1){throw 'Simulated disconnect after the game has applied +3'}
 }
 function Reset-Case($name,$items,[bool]$upgrade=$false){
  $script:case=$name;$script:bag=@($items);$script:requests=0;$script:lastPrinted=-1;$script:stopAt=0
@@ -138,6 +139,27 @@ try{
  Assert ($script:cancelledPreview-eq 1-and[RelicNative]::Discarded['after-no-materials']-and$state.confirmedSteps-eq 0-and-not[RelicNative]::Discarded['no-materials-high']) 'Cancel material preview once, keep the embryo and continue to the next item'
  Reset-Case 'loadout-incomplete-recognition' @((Item $fixture.high[-1] 'counted-one'))
  $plan.loadout=$true;$plan.expectedFive=2
- Assert (-not(Run-Case)-and$state.scanComplete-eq$false-and$state.state-eq'partial') 'Finishing grid navigation with missing five-stars is not considered a full check'
+ Assert (-not(Run-Case)-and$state.scanComplete-eq$false-and$state.state-eq'recovering') 'Finishing grid navigation with missing five-stars keeps the loadout running'
+ Reset-Case 'loadout-retry-after-first-mark' @((Item $fixture.junk 'marked-before'),(Item $fixture.junk 'marked-after'))
+ $plan.loadout=$true;$plan.expectedFive=2
+ $script:restarts=0
+ $code=Invoke-LiveWithRecovery {
+   [RelicNative]::Index=0;[RelicNative]::NoNavigation=($script:restarts-eq 0);$script:restarts++
+   $state.inventoryCount=$script:bag.Count
+   Invoke-LiveTraversal
+ }
+ Assert ($code-eq 0-and$state.scanComplete-and$script:restarts-eq 2-and$state.marked-eq 2) 'The scan restarts from the first slot after navigation fails'
+ Assert ([RelicNative]::MarkClicks['marked-before']-eq 1-and[RelicNative]::MarkClicks['marked-after']-eq 1) 'A mark verified before the failure is not toggled again'
+ $chosen=$fixture.chosen.high
+ Reset-Case 'loadout-disconnected-after-plus-three' @((Item $chosen[0] 'resume-upgrade')) $true
+ $plan.loadout=$true;$plan.optimize=$true;$plan.requireOwned=$true;$plan.characters=$testBaseline.characters;$plan.expectedFive=1
+ $script:recipes=@{'resume-upgrade'=$chosen};$script:steps=@{'resume-upgrade'=0}
+ $code=Invoke-LiveWithRecovery {
+   [RelicNative]::Index=0
+   $state.inventoryCount=$script:bag.Count
+   Invoke-LiveTraversal
+ }
+ Assert ($code-eq 0-and$state.scanComplete-and$steps['resume-upgrade']-eq 5-and$script:bag[0].level-eq 15) 'A restart after an unacknowledged +3 revisits the physical level before spending more'
+ Assert ($state.submittedSteps-eq 5-and$state.confirmedSteps-eq 4-and[RelicNative]::Marks-eq 0) 'Each stage is submitted once, with only confirmed steps in the report'
  Write-Output ('Large bag/consecutive-upgrade checks passed: '+$checks+'; static game model, real scoring/API/file IPC; actual game input: 0.')
 }finally{if($scoreProcess-and-not$scoreProcess.HasExited){if($scoreWriter){$scoreWriter.Close()}else{$scoreProcess.StandardInput.Close()};if(-not$scoreProcess.WaitForExit(3000)){$scoreProcess.Kill()}};$scoreProcess.Dispose()}

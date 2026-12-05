@@ -9,17 +9,20 @@ using System.Threading;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("星铁遗器整理助手")]
-[assembly: AssemblyVersion("1.7.3.0")]
-[assembly: AssemblyFileVersion("1.7.3.0")]
+[assembly: AssemblyVersion("1.7.4.0")]
+[assembly: AssemblyFileVersion("1.7.4.0")]
 internal static class Launcher {
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern bool SetDllDirectory(string directory);
     static string Hash(byte[] bytes) { using (var sha=SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant(); }
     static string Value(string[] args,string key) { int i=Array.IndexOf(args,key); return i>=0 && i+1<args.Length ? args[i+1] : null; }
     [STAThread] static int Main(string[] args) {
         bool selfTest=args.Contains("--self-test");
-        string root=Value(args,"--test-root") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HSRRelicManager");
+        string defaultRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HSRRelicManager");
+        string root=Value(args,"--test-root") ?? defaultRoot;
         Mutex mutex=null;
         try {
+            if(selfTest&&String.Equals(Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar),defaultRoot,StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Desktop self-test requires a separate --test-root.");
             if(selfTest&&Value(args,"--report")!=null)File.WriteAllText(Value(args,"--report"),"Starting extraction\n");
             if(!selfTest) { bool created;mutex=new Mutex(true,"Local\\HSRRelicManager.Desktop",out created);if(!created) { MessageBox.Show("工具已打开，请在任务栏切换到“星铁遗器整理助手”。","星铁遗器整理助手");return 0;} }
             byte[] payload;
@@ -27,7 +30,7 @@ internal static class Launcher {
                 if(stream==null)throw new InvalidDataException("内置文件缺失，请重新下载 EXE。");
                 using(var memory=new MemoryStream()){stream.CopyTo(memory);payload=memory.ToArray();}
             }
-            string app=Path.Combine(root,"app","1.7.3-"+Hash(payload).Substring(0,12));
+            string app=Path.Combine(root,"app","1.7.4-"+Hash(payload).Substring(0,12));
             Directory.CreateDirectory(app);
             string prefix=Path.GetFullPath(app)+Path.DirectorySeparatorChar;
             using(var zip=new ZipArchive(new MemoryStream(payload),ZipArchiveMode.Read)) {

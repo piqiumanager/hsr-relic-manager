@@ -1,13 +1,30 @@
-﻿param([switch]$NoBrowser, [int]$Port = 0, [string]$DataRoot = '',[ValidateRange(0,5)][int]$ValidationMarks=0)
+﻿param([switch]$NoBrowser, [int]$Port = 0, [string]$DataRoot = '',[ValidateRange(0,5)][int]$ValidationMarks=0,[int]$ParentProcessId=0,[long]$ParentStartTicks=0)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Web
 $base = $PSScriptRoot
 $dataBase = if ($DataRoot) { [IO.Path]::GetFullPath($DataRoot) } else { $base }
+$owner=$null
+if($ParentProcessId){
+    $owner=[Diagnostics.Process]::GetProcessById($ParentProcessId)
+    if($owner.StartTime.ToUniversalTime().Ticks-ne$ParentStartTicks){throw '桌面进程已退出。'}
+}
+$sha=[Security.Cryptography.SHA256]::Create()
+try{$key=[BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($dataBase.TrimEnd('\','/').ToUpperInvariant()))).Replace('-','')}
+finally{$sha.Dispose()}
+$serviceLock=New-Object Threading.Mutex($false,('Local\HSRRelicService-'+$key))
+try{$acquired=$serviceLock.WaitOne(8000)}catch [Threading.AbandonedMutexException]{$acquired=$true}
+if(-not$acquired){$serviceLock.Dispose();throw '同一数据目录仍有本机服务在运行。'}
 $pagePath = Join-Path $base '星铁遗器整理助手.html'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $token = [Guid]::NewGuid().ToString('N')
-$listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $Port)
-$listener.Start()
+for($attempt=0;$attempt-lt 16;$attempt++){
+    $bindPort=if($Port){$Port}else{Get-Random -Minimum 49152 -Maximum 65535}
+    $listener=New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback,$bindPort)
+    try{$listener.Start();break}catch{
+        $listener.Stop()
+        if($Port-or$attempt-eq 15){throw}
+    }
+}
 $listenPort = ([System.Net.IPEndPoint]$listener.LocalEndpoint).Port
 $origin = 'http://127.0.0.1:' + $listenPort
 $capture = $null
@@ -73,13 +90,33 @@ function Send-WebpAsset($stream,[string]$RelativePath){
 function Read-LocalRequest($stream) {
     $headerBytes=New-Object IO.MemoryStream
     $tail=0
-    while($true){$b=$stream.ReadByte();if($b -lt 0){throw '请求提前结束'};$headerBytes.WriteByte([byte]$b);$tail=(($tail -shl 8) -bor $b) -band 0xffffffffL;if($tail -eq 0x0d0a0d0a){break};if($headerBytes.Length -gt 16384){throw '请求头过大'}}
-    $lines=[Text.Encoding]::ASCII.GetString($headerBytes.ToArray()).Split(@("`r`n"),[StringSplitOptions]::None)
-    $headerBytes.Dispose();$pieces=$lines[0].Split(' ');if($pieces.Count -lt 2){throw '请求格式无效'}
+    try{
+        while($true){$b=$stream.ReadByte();if($b -lt 0){throw '请求提前结束'};$headerBytes.WriteByte([byte]$b);$tail=(($tail -shl 8) -bor $b) -band 0xffffffffL;if($tail -eq 0x0d0a0d0a){break};if($headerBytes.Length -gt 16384){throw '请求头过大'}}
+        $lines=[Text.Encoding]::ASCII.GetString($headerBytes.ToArray()).Split(@("`r`n"),[StringSplitOptions]::None)
+    }finally{$headerBytes.Dispose()}
+    $pieces=$lines[0].Split(' ');if($pieces.Count -lt 2){throw '请求格式无效'}
     $headers=@{};foreach($line in $lines[1..($lines.Length-1)]){$colon=$line.IndexOf(':');if($colon -gt 0){$headers[$line.Substring(0,$colon).ToLowerInvariant()]=$line.Substring($colon+1).Trim()}}
     $length=0;if($headers['content-length']){if(-not [int]::TryParse($headers['content-length'],[ref]$length) -or $length -lt 0 -or $length -gt 6291456){throw '请求体过大或长度无效'}}
     $bytes=New-Object byte[] $length;$offset=0;while($offset -lt $length){$n=$stream.Read($bytes,$offset,$length-$offset);if($n -le 0){throw '请求体不完整'};$offset+=$n}
     return @{method=$pieces[0];route=$pieces[1].Split('?')[0];headers=$headers;body=$utf8.GetString($bytes)}
+}
+function Receive-LocalClient($Waiting){
+    $now=[DateTime]::UtcNow
+    while($Waiting.Count-lt 64-and$listener.Pending()){
+        $Waiting.Add(@{client=$listener.AcceptTcpClient();until=$now.AddSeconds(8)})
+    }
+    for($index=0;$index-lt$Waiting.Count;){
+        $entry=$Waiting[$index]
+        $ready=$entry.client.Client.Poll(0,[Net.Sockets.SelectMode]::SelectRead)
+        if($ready-and$entry.client.Available-gt 0){
+            $Waiting.RemoveAt($index)
+            return $entry.client
+        }
+        if($now-ge$entry.until-or$ready){
+            $entry.client.Close()
+            $Waiting.RemoveAt($index)
+        }else{$index++}
+    }
 }
 
 function Get-MarkerStatus {
@@ -115,12 +152,18 @@ function Get-MarkerStatus {
       $message=if($detail){'启动失败：'+$detail}else{'执行进程已退出，尚未生成有效状态记录。请查看本次任务记录。'}
       return @{state='failed';kind=$script:markerJob.kind;calibrated=$ready;message=$message}
     }
-    return @{state='starting';kind=$script:markerJob.kind;calibrated=$ready;message='正在等待管理员授权并准备本机识别…'}
+    return @{state='starting';kind=$script:markerJob.kind;loadout=$script:markerJob.loadout;upgrade=$script:markerJob.upgrade;calibrated=$ready;message='正在等待管理员授权并准备本机识别…'}
 }
 
 function Assert-MarkerIdle {
     $state=Get-MarkerStatus
     if($state.state -in @('running','starting','calibrating','awaitingScore','recovering')){throw '正在处理遗器，请先停止当前任务。'}
+}
+function Suspend-MarkerForExit {
+    if($script:markerJob){
+        $signal=if($script:markerJob.loadout){'pause'}else{'stop'}
+        Write-LiveFile (Join-Path $script:markerJob.directory $signal) 'desktop closed'
+    }
 }
 function Start-GameWorker([string]$Arguments){
     $identity=[Security.Principal.WindowsIdentity]::GetCurrent();$principal=New-Object Security.Principal.WindowsPrincipal($identity)
@@ -372,18 +415,20 @@ Restore-ActiveLoadoutJob
 Write-Output ('RELIC_URL=' + $origin + '/')
 if (-not $NoBrowser) { Start-Process ($origin + '/') }
 $nextLoadoutHealthCheck=Get-Date
+$waitingClients=New-Object 'Collections.Generic.List[hashtable]'
 try {
     while (-not $stopRequested) {
+        if($owner-and$owner.HasExited){Suspend-MarkerForExit;break}
         if($script:markerJob.loadout-and(Get-Date)-ge$nextLoadoutHealthCheck){
             $nextLoadoutHealthCheck=(Get-Date).AddSeconds(2)
             try{Get-MarkerStatus|Out-Null}catch{}
         }
-        if (-not $listener.Pending()) {
-            if (((Get-Date) - $lastRequest).TotalHours -gt 4) { break }
+        $client=Receive-LocalClient $waitingClients
+        if (-not $client) {
+            if (-not$script:markerJob.loadout-and((Get-Date)-$lastRequest).TotalHours-gt 4) { break }
             Start-Sleep -Milliseconds 70
             continue
         }
-        $client = $listener.AcceptTcpClient()
         $client.ReceiveTimeout = 4000
         $client.SendTimeout = 10000
         $stream = $client.GetStream()
@@ -464,10 +509,10 @@ try {
                     if($script:markerJob){[IO.File]::WriteAllText((Join-Path $script:markerJob.directory 'stop'),'stop',$utf8)}
                     Send-Response $stream 200 (Json @{state='stopping';message='已请求停止，脚本会在下一次输入前停下。'})
                 } elseif ($route -eq '/api/health' -and $method -eq 'GET') {
-                    Send-Response $stream 200 (Json @{state='ok';version='1.7.3';capture='Reliquary v0.20.0';scoring='Fribbels';marker='Chinese Windows OCR'})
+                    Send-Response $stream 200 (Json @{state='ok';version='1.7.4';capture='Reliquary v0.20.0';scoring='Fribbels';marker='Chinese Windows OCR'})
                 } elseif ($route -eq '/api/exit' -and $method -eq 'POST') {
+                    Suspend-MarkerForExit
                     Send-Response $stream 200 (Json @{state='closing'})
-                    if($script:markerJob){[IO.File]::WriteAllText((Join-Path $script:markerJob.directory 'stop'),'stop',$utf8)}
                     $stopRequested = $true
                 } else { Send-Response $stream 404 (Json @{error='接口不存在'}) }
             } else { Send-Response $stream 404 (Json @{error='页面不存在'}) }
@@ -478,4 +523,10 @@ try {
             $client.Close()
         }
     }
-} finally { $listener.Stop() }
+} finally {
+    foreach($entry in $waitingClients){$entry.client.Close()}
+    $listener.Stop()
+    if($owner){$owner.Dispose()}
+    $serviceLock.ReleaseMutex()
+    $serviceLock.Dispose()
+}

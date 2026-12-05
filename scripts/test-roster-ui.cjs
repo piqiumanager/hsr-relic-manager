@@ -226,6 +226,14 @@ fs.mkdirSync(screenshots,{recursive:true});
   await page.locator('#markBtn').click();
   await page.waitForFunction(()=>document.getElementById('phase').textContent==='无法开始');
   assert.equal(calls.length,beforeImport,'An incomplete wearing export blocks the live operation before it can start');
+  mode='idle';
+  await page.reload();
+  await page.waitForFunction(()=>!!globalThis.RelicDesk);
+  await page.locator('#loadoutModeBtn').click();
+  assert.equal(await page.locator('#loadoutImportBtn').isEnabled(),true,'March 7 import is available before choosing roles');
+  await page.locator('#loadoutWearingFile').setInputFiles({name:'characters.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(march7))});
+  await page.waitForFunction(()=>document.getElementById('dialogTitle').textContent==='选择配队角色');
+  assert.match(await page.locator('#status').innerText(),/三月七穿戴已导入/);
   assert.deepEqual(errors,[]);
   console.log('Manual roster and optimization UI passed: full supported catalog, exact mixed selection, persistence, and selected-only scoring. Game input: 0.');
  }finally{await browser.close();}

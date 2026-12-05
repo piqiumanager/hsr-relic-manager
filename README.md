@@ -2,7 +2,7 @@
 
 Windows 简体中文客户端的遗器整理工具。按你勾选的五星角色使用 Fribbels 权重评分，低分自动解锁并标记弃置，分解由玩家确认。
 
-**[下载 v1.7.3 测试版：EXE＋中文说明](https://github.com/piqiumanager/hsr-relic-manager/releases/download/v1.7.3/hsr-relic-manager-v1.7.3-windows.zip)** · [发布页](https://github.com/piqiumanager/hsr-relic-manager/releases/tag/v1.7.3)
+**[下载 v1.7.4 测试版：EXE＋中文说明](https://github.com/piqiumanager/hsr-relic-manager/releases/download/v1.7.4/hsr-relic-manager-v1.7.4-windows.zip)** · [发布页](https://github.com/piqiumanager/hsr-relic-manager/releases/tag/v1.7.4)
 
 ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 Python、Node 或另下素材。
 
@@ -25,7 +25,7 @@ ZIP 内只有 EXE 和说明，模型与 59 张官网角色立绘内置，无需 
 
 “替换建议”列出本次确认升到 +15 的可用替换件，显示对应角色、部位、原件、新件和分数变化。先换上新件，再处理旧件。所有 +15 的锁定和弃置状态保持原样。若旧版本已将 +15 标记弃置，分解前请点提示查看并在游戏里取消标记。
 
-配队任务遇到执行进程退出或长时间停滞时会自动重试，继续使用同一份穿戴记录。只有完成最后一轮全背包核对后，报告才显示全部核对。
+配队任务遇到暂时识别或连接错误时会重试，继续使用同一份穿戴记录。关闭工具会暂停配队任务，重开后重新检查背包。点击“停止”或按 F8 会终止任务。若 Windows 弹出授权，或当前账号和背包无法核对，需要人工处理。只有完成最后一轮全背包核对后，报告才显示全部核对。
 
 ## 账号五星
 

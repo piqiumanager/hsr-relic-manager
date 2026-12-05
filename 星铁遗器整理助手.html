@@ -44,7 +44,7 @@ dialog{border:1px solid #ffffffc9;border-radius:22px;box-shadow:0 20px 80px #244
 <div class="app">
 <aside class="sidebar"><div class="brand"><span class="brand-mark"><svg><use href="#i-star"/></svg></span><div class="brand-copy"><strong>绷铁遗器</strong><small>一键分解</small></div></div>
 <nav class="navbar" aria-label="主导航"><div class="nav-current" aria-current="page"><svg><use href="#i-grid"/></svg><span>遗器整理</span></div><button id="detailsBtn" disabled title="评分明细"><svg><use href="#i-chart"/></svg><span>评分明细</span></button><button id="rosterBtn" title="账号角色"><svg><use href="#i-star"/></svg><span>账号角色</span><small id="rosterCount" class="nav-count">未勾选</small></button><button id="settingsBtn" title="设置"><svg><use href="#i-gear"/></svg><span>设置</span></button></nav>
-<div class="sidebar-bottom"><button id="importBtn" class="import-button" title="导入背包"><svg><use href="#i-import"/></svg><span>导入背包</span></button><input id="fileInput" type="file" accept=".json" hidden><button id="demoBtn" hidden>体验示例</button><small class="version">v1.7.3 · 测试版</small></div></aside>
+<div class="sidebar-bottom"><button id="importBtn" class="import-button" title="导入背包"><svg><use href="#i-import"/></svg><span>导入背包</span></button><input id="fileInput" type="file" accept=".json" hidden><button id="demoBtn" hidden>体验示例</button><small class="version">v1.7.4 · 测试版</small></div></aside>
 <section class="main"><header class="topbar"><div><span class="section-kicker">遗器管理</span><h1 id="taskTitle">遗器清理</h1></div><span class="resolution">1920 × 1080<span>简体中文</span></span></header>
 <main class="workspace"><div class="character-stage" aria-hidden="true"><div class="art-halo"></div><img id="characterBackground" alt=""><div class="art-shade"></div></div>
 <section class="control-pane"><div class="task-title"><h2>留下好胚子</h2><p>平均满级潜力 · 80 分</p></div>
@@ -2011,9 +2011,12 @@ globalThis.March7Loadout=(()=>{
   if(!key||typeof entry.percent!=='boolean'||typeof entry.value!=='number'||!Number.isFinite(entry.value)||entry.value<=0)return null;
   return {key:entry.percent&&['HP','ATK','DEF'].includes(key)?key+'%':key,value:entry.value};
  }
- function parse(doc,ids){
-  if(!isExport(doc))throw Error('请选择三月七导出的 characters.json。');
+ function validateExport(doc){
+  if(!isExport(doc)||!doc.characters.length||doc.characters.length>300)throw Error('请选择三月七导出的 characters.json。');
   if(!Number.isFinite(Date.parse(doc.exported_at)))throw Error('三月七文件缺少有效的导出时间。');
+ }
+ function parse(doc,ids){
+  validateExport(doc);
   if(!ids.length)throw Error('请先选择配队角色。');
   const baseline={capturedAt:doc.exported_at,characters:[],relics:[],issues:[]};
   for(const profileId of ids){
@@ -2063,7 +2066,7 @@ globalThis.March7Loadout=(()=>{
   });
   return {matches:expected.length-mismatches.length,mismatches};
  }
- return {isExport,parse,compare};
+ return {isExport,validateExport,parse,compare};
 })();
 
 globalThis.LiveFlow=(()=>{
@@ -2136,7 +2139,7 @@ globalThis.LiveFlow=(()=>{
  const decisionName=r=>r.discarded===true?(r.enhance===15?'已有弃置标记 · 请复核':'已标记弃置'):r.universalProtection?'通用高速保留':r.enhance===15?'满级保留':names[E.status(r)];
  const names={keep:'高分保留',upgrade:'高潜力胚子',discard:'待标记弃置',review:'受保护 / 数据异常'};
  function message(text,phase){$('status').textContent=text;if(phase)$('phase').textContent=phase;}
- async function api(route,body){if(!globalThis.LOCAL_CONFIG)throw Error('请通过 EXE 打开工具。离线页面可导入 JSON 查看评分。');const r=await fetch('/api/'+route,{method:body===undefined?'GET':'POST',headers:{'X-Relic-Token':LOCAL_CONFIG.token,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});const data=await r.json();if(!r.ok||data.error)throw Error(data.error||'本机服务未响应');return data;}
+ async function api(route,body){if(!globalThis.LOCAL_CONFIG)throw Error('请通过 EXE 打开工具。离线页面可导入 JSON 查看评分。');const bounded=['marker/status','marker/stop','live/decision','loadout/run'].includes(route);const r=await fetch('/api/'+route,{method:body===undefined?'GET':'POST',headers:{'X-Relic-Token':LOCAL_CONFIG.token,'Content-Type':'application/json'},...(bounded?{signal:AbortSignal.timeout(12000)}:{}),...(body===undefined?{}:{body:JSON.stringify(body)})});const data=await r.json();if(!r.ok||data.error)throw Error(data.error||'本机服务未响应');return data;}
  function plan(){try{return $('mode').value==='upgrade'?UpgradeFlow.buildPlan(result,imported):E.buildMarkPlan(result,imported);}catch{return null;}}
  const isDiscardMode=()=>$('mode').value==='discard';
  const isOptimizationMode=()=>$('mode').value==='optimize';
@@ -2160,7 +2163,7 @@ globalThis.LiveFlow=(()=>{
   $('rulesSummary').textContent=loadout?'对照现役，逐档重评。+15 保留，完成后查看替换建议。':'未满级低于 80 标记弃置 · +15 保留';
   $('loadoutTools').hidden=!loadout;
   $('loadoutBaselineBtn').disabled=locked||!loadoutIds.length;
-  $('loadoutImportBtn').disabled=locked||!loadoutIds.length;
+  $('loadoutImportBtn').disabled=locked;
   $('loadoutPlanBtn').disabled=locked||!loadoutIds.length;
   $('loadoutReportBtn').disabled=locked;
   $('captureBtn').disabled=locked||!globalThis.LOCAL_CONFIG;
@@ -2251,7 +2254,7 @@ globalThis.LiveFlow=(()=>{
  if(stopping||scoreAbort.signal.aborted)return;if(q.intent&&q.intent!=='score'&&q.intent!=='upgrade-after'){a={requestId:a.requestId,targetCharacterId:a.targetCharacterId,action:a.action,verified:a.verified,averagePotential:a.averagePotential,currentScore:a.currentScore,averageLower:a.averageLower,currentLower:a.currentLower,unlockFirst:a.unlockFirst,targetLevel:a.targetLevel,observation:a.observation,reason:a.reason};}await api('live/decision',a);answeredScores.add(q.requestId);if(q.inventoryOnly){if(a.raw?.rarity===5){imported??=E.parse({source:'当前游戏画面',relics:[]});imported.root.relics.push(a.raw);}render();return;}if(q.intent&&q.intent!=='score'&&q.intent!=='upgrade-after')return;if(!imported||!result){imported=E.parse({source:'当前游戏画面',relics:[],characters:q.characters||[]});result={rows:[],diagnostics:{scored:0,total:0,protected:0,unscored:0,issues:{}},settings};}const prior=imported.root.relics.findIndex(r=>r._uid===q.relicId);if(prior>=0)imported.root.relics[prior]=a.raw;else imported.root.relics.push(a.raw);const ri=result.rows.findIndex(r=>r.id===q.relicId);if(a.row){if(ri>=0)result.rows[ri]=a.row;else result.rows.push(a.row);}else if(ri>=0)result.rows.splice(ri,1);result.diagnostics.scored=result.rows.filter(r=>r.scores.length).length;result.diagnostics.protected=result.rows.filter(r=>r.status==='review').length;result.diagnostics.unscored=imported.root.relics.filter(r=>r.rarity!==5).length;result.diagnostics.total=imported.root.relics.length;render();}
  function drawMarker(s){if(s.kind==='live'&&s.preview!==true&&Number.isFinite(s.marked)){markedInRun=s.marked;$('low').textContent=s.marked;}running=['starting','running','awaitingScore','recovering'].includes(s.state);message(s.message||'正在标记…',running?(s.state==='recovering'?'正在恢复':s.kind==='live'?(s.preview?(s.inventoryOnly?'正在读取背包':'只读评分'):s.upgrade?'正在逐次强化':'正在筛选并标记'):'正在强化'):({complete:'已完成',partial:s.scanComplete?'已检查 · 待复核':s.upgrade?'未全部完成':'部分未识别',stopped:'已停止',failed:s.preview?'背包读取失败':s.kind==='upgrade'||s.upgrade?'强化失败':'标记失败'}[s.state]||'准备就绪'));if(running&&scoreAbort.signal.aborted)message(stopError?'停止请求未确认，请重试停止或按 F8。'+stopError:'正在停止…','正在停止');if(s.scanned&&s.inventoryCount)$('progress').value=Math.min(1,s.scanned/s.inventoryCount);if(!running)$('progress').value=s.scanComplete||s.state==='complete'?1:0;controls();}
  async function scoreRequest(s){if(stopping||scoreAbort.signal.aborted)return;if(!s.request||answeredScores.has(s.request.requestId))return;if(!upgradePlan)upgradePlan=await api('upgrade/plan');let answer;try{answer=UpgradeFlow.scoreObservation(s.request,upgradePlan);}catch(e){answer={requestId:s.request.requestId,action:'stop',reason:e.message};}if(stopping||scoreAbort.signal.aborted)return;await api('upgrade/decision',answer);answeredScores.add(s.request.requestId);}
- async function watch(){if(watching)return;watching=true;let loadoutActive=isLoadoutMode()&&running;try{for(;;){const s=await api('marker/status');drawMarker(s);loadoutActive=s.loadout===true&&running;if(running&&s.kind==='upgrade'&&s.request)await scoreRequest(s);if(running&&s.kind==='live'&&s.request)await liveScore(s);if(s.kind==='upgrade'&&!running&&!s.preview&&imported&&(s.confirmedSteps>0||s.marked>0)){imported.captureId=null;result=null;render();}if(!running){if(s.kind==='live'){const saved=await api('live/snapshot');bagReady=saved.ready===true;if(saved.data&&(saved.data.relics?.length||s.state==="complete")){imported=E.parse(saved.data);imported.captureId=saved.captureId;result=null;if(!canScore()){render();drawMarker({...s,message:(s.message||'背包已读取。')+' '+chooseRolesMessage()});break;}result=await assessBag();render();if(s.upgrade&&s.state==='complete'&&(saved.state==='partial'||imported.root.metadata?.partial||unfinishedRows().length))drawMarker({...s,state:'partial',message:'还有未完成或未检查的项目，请查看明细后重新运行。'});else drawMarker(s);}if(s.loadout&&['complete','partial','stopped'].includes(s.state))await showLoadoutReport();}break;}await new Promise(r=>setTimeout(r,s.kind==='live'?180:1000));}}catch(e){if(loadoutActive&&!stopping){running=true;message('正在重连本机服务，已核实的记录会保留。','正在恢复');setTimeout(watch,1500);return;}running=false;stopping=true;try{await api('marker/stop',{});}catch{}message(e.message,'操作中断');controls();}finally{watching=false;controls();}}
+ async function watch(){if(watching)return;watching=true;let loadoutActive=isLoadoutMode()&&running;try{for(;;){const s=await api('marker/status');if(s.loadout===true&&['starting','running','awaitingScore','recovering'].includes(s.state))$('mode').value='loadout';drawMarker(s);loadoutActive=s.loadout===true&&running;if(running&&s.kind==='upgrade'&&s.request)await scoreRequest(s);if(running&&s.kind==='live'&&s.request)await liveScore(s);if(s.kind==='upgrade'&&!running&&!s.preview&&imported&&(s.confirmedSteps>0||s.marked>0)){imported.captureId=null;result=null;render();}if(!running){if(s.kind==='live'){const saved=await api('live/snapshot');bagReady=saved.ready===true;if(saved.data&&(saved.data.relics?.length||s.state==="complete")){imported=E.parse(saved.data);imported.captureId=saved.captureId;result=null;if(!canScore()){render();drawMarker({...s,message:(s.message||'背包已读取。')+' '+chooseRolesMessage()});break;}result=await assessBag();render();if(s.upgrade&&s.state==='complete'&&(saved.state==='partial'||imported.root.metadata?.partial||unfinishedRows().length))drawMarker({...s,state:'partial',message:'还有未完成或未检查的项目，请查看明细后重新运行。'});else drawMarker(s);}if(s.loadout&&['complete','partial','stopped'].includes(s.state))await showLoadoutReport();}break;}await new Promise(r=>setTimeout(r,s.kind==='live'?180:1000));}}catch(e){if(loadoutActive&&!stopping){running=true;message('正在重连本机服务，已核实的记录会保留。','正在恢复');setTimeout(watch,1500);return;}running=false;stopping=true;try{await api('marker/stop',{});}catch{}message(e.message,'操作中断');controls();}finally{watching=false;controls();}}
  async function mark(){return startLive(false,!isDiscardMode(),isOptimizationMode(),isLoadoutMode());}
  function dialog(title,html){$('dialogTitle').textContent=title;$('dialogBody').innerHTML=html;$('dialog').showModal();}
  function dateLabel(value){return value?new Date(value).toLocaleString('zh-CN',{hour12:false}):'时间未记录';}
@@ -2279,11 +2282,20 @@ globalThis.LiveFlow=(()=>{
  async function importMarch7Wearing(file){
   if(!file)return;
   if(file.size>2*1024*1024)throw Error('穿戴记录请控制在 2 MB 内。');
-  const doc=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
-  const baseline=March7Loadout.parse(doc,loadoutIds);
-  if(!baseline.relics.length)throw Error('没有读到所选角色的穿戴记录。');
+  let doc;
+  const content=await file.text();
+  try{doc=JSON.parse(content.replace(/^\uFEFF/,''));}
+  catch{throw Error('文件无法读取，请选择三月七导出的 characters.json。');}
+  March7Loadout.validateExport(doc);
+  if(loadoutIds.length&&!March7Loadout.parse(doc,loadoutIds).relics.length)
+   throw Error('没有读到所选角色的穿戴记录。');
   march7Wearing=await api('loadout/wearing',doc);
   hasMarch7Wearing=true;
+  if(!loadoutIds.length){
+   message('三月七穿戴已导入，请勾选配队角色。','穿戴已导入');
+   showRoster('loadout');
+   return;
+  }
   await showLoadoutBaseline();
  }
  async function showLoadoutBaseline(){

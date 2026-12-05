@@ -26,14 +26,14 @@ namespace RelicDesktop {
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h,int cmd);
     readonly int validationMarks;
     readonly string app,root,report,screenshot;readonly bool testing;
-    WebView2 view;Label loading;Process server;string origin;bool closing,closed,recoveringServer;public int ExitCode=0;
+    WebView2 view;Label loading;Process server;string origin;bool closing,closed,starting,recoveringServer;public int ExitCode=0;
     static string Value(string[] args,string key){int i=Array.IndexOf(args,key);return i>=0&&i+1<args.Length?args[i+1]:null;}
     protected override bool ShowWithoutActivation { get { return testing; } }
     protected override CreateParams CreateParams { get { var value=base.CreateParams;if(testing)value.ExStyle|=0x08000000;return value; } }
     public DeskForm(string appPath,string rootPath,string[] args){
         app=appPath;root=rootPath;testing=args.Contains("--self-test");report=Value(args,"--report");screenshot=Value(args,"--screenshot");
         int.TryParse(Value(args,"--validation-marks"),out validationMarks);
-        Text="绷铁遗器一键分解 · v1.7.3";StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;BackColor=Color.White;
+        Text="绷铁遗器一键分解 · v1.7.4";StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;BackColor=Color.White;
         // WinForms dimensions are physical pixels; WebView2 uses device-independent pixels.
         float scale;using(var graphics=CreateGraphics())scale=graphics.DpiX/96f;
         var area=Screen.FromControl(this).WorkingArea;
@@ -46,6 +46,8 @@ namespace RelicDesktop {
         Shown+=async(s,e)=>await Start();FormClosing+=OnClosing;
     }
     async Task Start(){
+        starting=true;
+        bool launchedServer=false;
         try {
             Trace("Starting desktop services");
             string version;
@@ -58,19 +60,45 @@ namespace RelicDesktop {
             }
             Trace("Found WebView2 "+version);
             Directory.CreateDirectory(Path.Combine(root,"data"));
+            launchedServer=true;
             await StartLocalServer();
-            view=new WebView2{Dock=DockStyle.Fill};Controls.Add(view);
-            var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(root,"webview"));
+            if(closing)return;
+            await CreateView();
+            if(closing)return;
+            await NavigateToApp();
+            if(testing){
+                var selfTest=SelfTest(version);
+                if(await Task.WhenAny(selfTest,Task.Delay(30000))!=selfTest&&!closed&&!closing)
+                    throw new TimeoutException("Desktop verification exceeded 30 seconds.");
+            }
+        }catch(Exception e){if(testing)Fail(e);else RecoverLocalServer();}
+        finally{
+            starting=false;
+            if(launchedServer&&!testing&&!closing&&(server==null||server.HasExited))RecoverLocalServer();
+        }
+    }
+    async Task CreateView(){
+            if(view!=null){Controls.Remove(view);view.Dispose();}
+            view=new WebView2{Dock=DockStyle.Fill};
+            Controls.Add(view);view.BringToFront();
+            var options=new CoreWebView2EnvironmentOptions("--no-proxy-server");
+            var envTask=CoreWebView2Environment.CreateAsync(null,Path.Combine(root,"webview"),options);
+            if(await Task.WhenAny(envTask,Task.Delay(20000))!=envTask)throw new TimeoutException("WebView2 环境准备超时。");
+            var env=await envTask;
             // All app pages are served by our session-authenticated loopback service.
-            await view.EnsureCoreWebView2Async(env);
+            var initialize=view.EnsureCoreWebView2Async(env);
+            if(await Task.WhenAny(initialize,Task.Delay(20000))!=initialize)throw new TimeoutException("WebView2 启动超时。");
+            await initialize;
             Trace("Created embedded WebView2");
             view.CoreWebView2.Settings.AreDevToolsEnabled=false;Trace("Disabled devtools");
             view.CoreWebView2.Settings.AreDefaultContextMenusEnabled=false;Trace("Configured context menu");
             view.CoreWebView2.Settings.IsStatusBarEnabled=false;Trace("Configured status bar");
             view.CoreWebView2.ProcessFailed+=(s,e)=>{
-                if(testing||closing||recoveringServer)return;
-                if(e.ProcessFailedKind==CoreWebView2ProcessFailedKind.RenderProcessExited||e.ProcessFailedKind==CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
-                    BeginInvoke(new Action(()=>{if(!closing) view.CoreWebView2.Reload();}));
+                if(testing||closing||starting||recoveringServer)return;
+                if(e.ProcessFailedKind==CoreWebView2ProcessFailedKind.RenderProcessExited||
+                   e.ProcessFailedKind==CoreWebView2ProcessFailedKind.RenderProcessUnresponsive||
+                   e.ProcessFailedKind==CoreWebView2ProcessFailedKind.BrowserProcessExited)
+                    BeginInvoke(new Action(RecoverLocalServer));
             };
             view.CoreWebView2.PermissionRequested+=(s,e)=>e.State=CoreWebView2PermissionState.Deny;
             view.CoreWebView2.WebMessageReceived+=(s,e)=>{if(!testing&&e.Source.StartsWith(origin+"/",StringComparison.Ordinal)&&e.TryGetWebMessageAsString()=="focus-game")FocusGame();};
@@ -78,20 +106,30 @@ namespace RelicDesktop {
                 Trace("Navigation started");
                 Uri u; if(!Uri.TryCreate(e.Uri,UriKind.Absolute,out u)||u.GetLeftPart(UriPartial.Authority)!=origin){e.Cancel=true;if(Uri.TryCreate(e.Uri,UriKind.Absolute,out u)&&u.Scheme=="https")OpenExternal(e.Uri);}
             };
+            if(testing){
+                view.CoreWebView2.ContentLoading+=(s,e)=>Trace("WebView2 content loading");
+                view.CoreWebView2.DOMContentLoaded+=(s,e)=>Trace("WebView2 document loaded");
+            }
             view.CoreWebView2.NewWindowRequested+=(s,e)=>{e.Handled=true;OpenExternal(e.Uri);};
             view.CoreWebView2.DownloadStarting+=(s,e)=>{
                 using(var dialog=new SaveFileDialog{FileName=Path.GetFileName(e.ResultFilePath),OverwritePrompt=true}){if(dialog.ShowDialog(this)==DialogResult.OK)e.ResultFilePath=dialog.FileName;else e.Cancel=true;}
             };
-            view.CoreWebView2.NavigationCompleted+=async(s,e)=>{
-                Trace("Navigation completed: "+e.IsSuccess);
-                if(!e.IsSuccess){Fail(new InvalidOperationException("界面加载失败："+e.WebErrorStatus));return;}
-                loading.Hide();view.BringToFront();
-                if(testing)await SelfTest(version);
-            };
-            view.CoreWebView2.Navigate(origin+"/");
+    }
+    async Task NavigateToApp(){
+        var core=view.CoreWebView2;
+        var navigation=new TaskCompletionSource<CoreWebView2NavigationCompletedEventArgs>();
+        EventHandler<CoreWebView2NavigationCompletedEventArgs> completed=(s,e)=>navigation.TrySetResult(e);
+        core.NavigationCompleted+=completed;
+        try{
+            view.BringToFront();
+            core.Navigate(origin+"/");
             Trace("Navigating to app");
-            if(testing){await Task.Delay(30000);if(!closed&&!closing)Fail(new TimeoutException("Desktop navigation/self-test exceeded 30 seconds."));}
-        }catch(Exception e){Fail(e);}
+            if(await Task.WhenAny(navigation.Task,Task.Delay(18000))!=navigation.Task)throw new TimeoutException("界面加载超时。");
+            var result=await navigation.Task;
+            Trace("Navigation completed: "+result.IsSuccess);
+            if(!result.IsSuccess)throw new InvalidOperationException("界面加载失败："+result.WebErrorStatus);
+            loading.Hide();
+        }finally{core.NavigationCompleted-=completed;}
     }
     async Task StartLocalServer(){
         var psi=new ProcessStartInfo {
@@ -99,6 +137,8 @@ namespace RelicDesktop {
             Arguments="-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \""+Path.Combine(app,"server.ps1")+"\" -NoBrowser -DataRoot \""+Path.Combine(root,"data")+"\"",
             WorkingDirectory=app,UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,RedirectStandardOutput=true,RedirectStandardError=true
         };
+        using(var owner=Process.GetCurrentProcess())
+            psi.Arguments+=" -ParentProcessId "+owner.Id+" -ParentStartTicks "+owner.StartTime.ToUniversalTime().Ticks;
         if(validationMarks>0&&validationMarks<=5)psi.Arguments+=" -ValidationMarks "+validationMarks;
         var child=new Process{StartInfo=psi};
         server=child;
@@ -113,6 +153,7 @@ namespace RelicDesktop {
                 throw new InvalidOperationException("本机服务未能启动。"+error);
             }
             origin=line.Substring("RELIC_URL=".Length).TrimEnd('/');
+            child.BeginErrorReadLine();
             child.Exited+=LocalServerExited;
             child.EnableRaisingEvents=true;
             Trace("Local server ready");
@@ -124,7 +165,7 @@ namespace RelicDesktop {
         }
     }
     void LocalServerExited(object sender,EventArgs e){
-        if(testing||closing||!ReferenceEquals(server,sender)||!IsHandleCreated)return;
+        if(testing||closing||starting||!ReferenceEquals(server,sender)||!IsHandleCreated)return;
         try{BeginInvoke(new Action(RecoverLocalServer));}catch(InvalidOperationException){}
     }
     async void RecoverLocalServer(){
@@ -143,7 +184,8 @@ namespace RelicDesktop {
                     }
                     if(closing)return;
                     if(server==null||server.HasExited)continue;
-                    if(view!=null&&view.CoreWebView2!=null)view.CoreWebView2.Navigate(origin+"/");
+                    await CreateView();
+                    await NavigateToApp();
                     return;
                 }catch(Exception e){
                     loading.Text="本机服务恢复中，将继续重试。\n"+e.Message;
@@ -169,7 +211,7 @@ namespace RelicDesktop {
     }
     async Task SelfTest(string version){
         try{
-            await view.CoreWebView2.ExecuteScriptAsync("globalThis.__desktopHealth='pending';(async()=>{if(!globalThis.AccountRoster||document.getElementById('galleryBtn')||!document.getElementById('rosterBtn')||!globalThis.RelicDesk||!globalThis.UpgradeFlow||!globalThis.LOCAL_CONFIG)throw Error('UI globals missing');const r=await fetch('/api/health',{headers:{'X-Relic-Token':LOCAL_CONFIG.token}});const h=await r.json();if(h.version!=='1.7.3')throw Error('health');if(RelicDesk.settings.average!==80||!RelicDesk.settings.allowUnlockLowPotential||HSRBackgroundData.length!==59)throw Error('cleanup policy or artwork');const m=document.getElementById('mode');m.value='upgrade';m.dispatchEvent(new Event('change'));if(document.getElementById('markBtn').textContent!=='开始强化并弃置')throw Error('upgrade mode');if(document.documentElement.lang!=='zh-CN')throw Error('language');globalThis.__desktopHealth='ok';document.getElementById('demoBtn').click();})().catch(e=>globalThis.__desktopHealth=e.message)");
+            await view.CoreWebView2.ExecuteScriptAsync("globalThis.__desktopHealth='pending';(async()=>{if(!globalThis.AccountRoster||document.getElementById('galleryBtn')||!document.getElementById('rosterBtn')||!globalThis.RelicDesk||!globalThis.UpgradeFlow||!globalThis.LOCAL_CONFIG)throw Error('UI globals missing');const r=await fetch('/api/health',{headers:{'X-Relic-Token':LOCAL_CONFIG.token}});const h=await r.json();if(h.version!=='1.7.4')throw Error('health');if(RelicDesk.settings.average!==80||!RelicDesk.settings.allowUnlockLowPotential||HSRBackgroundData.length!==59)throw Error('cleanup policy or artwork');const m=document.getElementById('mode');m.value='upgrade';m.dispatchEvent(new Event('change'));if(document.getElementById('markBtn').textContent!=='开始强化并弃置')throw Error('upgrade mode');if(document.documentElement.lang!=='zh-CN')throw Error('language');globalThis.__desktopHealth='ok';document.getElementById('demoBtn').click();})().catch(e=>globalThis.__desktopHealth=e.message)");
             // ExecuteScriptAsync doesn't await JavaScript promises; poll a concrete result.
             string demo="";
             for(int i=0;i<100;i++){await Task.Delay(150);demo=await view.CoreWebView2.ExecuteScriptAsync("JSON.stringify({ready:!!RelicDesk.result,count:RelicDesk.result?.rows.length,quick:!!QuickFlow,token:!!LOCAL_CONFIG.token,health:globalThis.__desktopHealth})");if(demo.Contains("112"))break;}
@@ -190,11 +232,12 @@ namespace RelicDesktop {
     async void OnClosing(object sender,FormClosingEventArgs e){
         if(closed)return;e.Cancel=true;if(closing)return;closing=true;
         try{
-            if(view!=null&&view.CoreWebView2!=null)await view.CoreWebView2.ExecuteScriptAsync("Promise.resolve(globalThis.RelicBackground?.flush?.()).catch(()=>{}).then(()=>fetch('/api/exit',{method:'POST',headers:{'X-Relic-Token':LOCAL_CONFIG.token}})).catch(()=>{});");
-            if(server!=null&&!server.HasExited){var deadline=DateTime.UtcNow.AddSeconds(3);while(!server.HasExited&&DateTime.UtcNow<deadline)await Task.Delay(100);if(!server.HasExited)server.Kill();}
+            if(view!=null&&view.CoreWebView2!=null){
+                var request=view.CoreWebView2.ExecuteScriptAsync("Promise.resolve(globalThis.RelicBackground?.flush?.()).catch(()=>{}).then(()=>fetch('/api/exit',{method:'POST',headers:{'X-Relic-Token':LOCAL_CONFIG.token}})).catch(()=>{});");
+                if(await Task.WhenAny(request,Task.Delay(1500))==request)await request;
+            }
+            if(server!=null&&!server.HasExited){var deadline=DateTime.UtcNow.AddSeconds(2);while(!server.HasExited&&DateTime.UtcNow<deadline)await Task.Delay(100);}
         }catch{}finally{
-            string runs=Path.Combine(root,"data","marker-runs");
-            if(Directory.Exists(runs))foreach(var dir in Directory.GetDirectories(runs))try{File.WriteAllText(Path.Combine(dir,"stop"),"desktop closed");}catch{}
             if(view!=null)view.Dispose();if(server!=null)server.Dispose();closed=true;Close();
         }
     }

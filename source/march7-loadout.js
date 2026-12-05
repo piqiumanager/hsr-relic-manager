@@ -17,9 +17,12 @@ globalThis.March7Loadout=(()=>{
   if(!key||typeof entry.percent!=='boolean'||typeof entry.value!=='number'||!Number.isFinite(entry.value)||entry.value<=0)return null;
   return {key:entry.percent&&['HP','ATK','DEF'].includes(key)?key+'%':key,value:entry.value};
  }
- function parse(doc,ids){
-  if(!isExport(doc))throw Error('请选择三月七导出的 characters.json。');
+ function validateExport(doc){
+  if(!isExport(doc)||!doc.characters.length||doc.characters.length>300)throw Error('请选择三月七导出的 characters.json。');
   if(!Number.isFinite(Date.parse(doc.exported_at)))throw Error('三月七文件缺少有效的导出时间。');
+ }
+ function parse(doc,ids){
+  validateExport(doc);
   if(!ids.length)throw Error('请先选择配队角色。');
   const baseline={capturedAt:doc.exported_at,characters:[],relics:[],issues:[]};
   for(const profileId of ids){
@@ -69,5 +72,5 @@ globalThis.March7Loadout=(()=>{
   });
   return {matches:expected.length-mismatches.length,mismatches};
  }
- return {isExport,parse,compare};
+ return {isExport,validateExport,parse,compare};
 })();
